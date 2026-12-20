@@ -1,4 +1,4 @@
-import { Reader, RATE, WINDOW, START, pos, resample, spectrum, patches, patchColor, simulate } from "./pulse.js";
+import { Reader, RATE, WINDOW, START, MIN_FPS, pos, resample, spectrum, patches, patchColor, simulate } from "./pulse.js";
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), view = $("view"), draw = view.getContext("2d");
@@ -30,17 +30,20 @@ function setNumber(value, current) {
 }
 
 function report() {
-  const level = { weak: 1, wall: 1, fair: 2, strong: 3 }[reading.state] ?? 0;
+  const level = { slow: 1, weak: 1, wall: 1, fair: 2, strong: 3 }[reading.state] ?? 0;
   $("bars").dataset.level = mode === "sim" || face ? level : 0;
   if (shown()) return setNumber(reading.rate, true), sayTrust();
   const left = Math.max(1, Math.ceil(START - reader.seconds)), age = lastGood ? now - lastGood.t : Infinity;
-  setNumber(age < 10 ? lastGood.rate : null, false);
+  setNumber(age < 10 && reading.state !== "slow" ? lastGood.rate : null, false);
   if (mode !== "sim" && !face) {
     say("status", "No face in view");
     say("hint", "Look straight at the camera, with your whole face in the picture and light from in front.");
   } else if (reading.state === "starting") {
     say("status", "Hold still");
     say("hint", `First reading in ${left} second${left > 1 ? "s" : ""}. ${mode === "sim" ? "" : advice()}`);
+  } else if (reading.state === "slow") {
+    say("status", "No reading: too few pictures a second");
+    say("hint", tooSlow());
   } else if (reading.state === "wall") {
     say("status", "No reading: the background has the same rhythm");
     say("hint", "So it comes from flickering light or video compression, not from your skin. Try daylight, or an original video file.");
@@ -54,6 +57,11 @@ function sayTrust() {
   say("status", reading.state === "strong" ? "Strong signal" : "Fair signal");
   say("hint", mode === "sim" ? `The heart was set to ${$("rate").value}, and the code had to find it.`
     : reading.state === "strong" ? "In tests, 99 of 100 readings this clear were within 5 bpm." : "In tests, 96 of 100 readings like this were within 5 bpm. More light helps.");
+}
+
+function tooSlow() {
+  return `It got only ${Math.floor(reader.slowest)} a second and needs at least ${MIN_FPS}, or a fast pulse looks like a slower one. `
+    + (mode === "camera" ? "More light usually helps, and so does closing other programs." : "The video may have too few, or this device may be too busy.");
 }
 
 /** The most likely reason for a faint pulse, from what the camera sees. */
@@ -119,7 +127,7 @@ function reset(newMode) {
 function finish(note = "") {
   const readings = [...good].sort((a, b) => a - b);
   const enough = reader.seconds >= START || reading.state !== "starting";
-  const seen = Boolean(face);
+  const seen = Boolean(face), slow = reading.state === "slow" && tooSlow();
   reset("done");
   $("bars").dataset.level = 0;
   if (readings.length) {
@@ -130,6 +138,7 @@ function finish(note = "") {
     setNumber(null, false);
     say("status", note || "No reading");
     say("hint", note ? "" : !seen ? "No face was found. The face should look at the camera and fill a good part of the picture."
+      : slow ? slow
       : !enough ? `It needs ${START} seconds of a still face in view.`
       : "The pulse was too faint to trust. More light on the face and less movement help most. So does an original file instead of a shared copy.");
   }
@@ -270,6 +279,7 @@ function startSim() {
     const t = performance.now() / 1000, rate = Number($("rate").value);
     if (t - last > 0.5) fill(t), last = t;
     else if (t - last >= 1 / RATE) {
+      for (let s = last + 1 / RATE; s < t - 0.5 / RATE; s += 1 / RATE) reader.add(s, simulate(s, rate, phase)); // a slow screen skips some
       addSample(t, simulate(t, rate, phase), []);
       drawModel(0.5 + 0.5 * Math.sin(2 * Math.PI * (rate / 60) * t + phase));
       last = t;

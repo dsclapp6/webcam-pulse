@@ -73,9 +73,15 @@ The live camera code was also fed a simulated pulse of 90. After a 1 second paus
 
 Two errors remain in simulation. A pulse with an extra bump as strong as the main beat can be read at double its rate. And when the heart rate is changing, the number trails behind, because it describes the last 15 seconds.
 
+### Confident and wrong at 4 frames a second
+
+With very few frames, a fast pulse looks like a slower one, the way a wheel can seem to turn backward on film. At about 3 frames a second the program read a true 90 as 70 and called it a fair signal.
+
+Both versions now show no number below 8 frames a second, and say why. The average over the 15 seconds wasn't a safe test: a camera that slowed from 30 frames a second to 4 for the last 12 seconds still averaged 9, and in simulation 40% of its numbers were wrong. So the rule looks at the slowest stretch of about 5 seconds. The slowest stretch in the face videos behind the accuracy figures is 20 frames a second, so those results don't change.
+
 ### A self-check that passed broken code
 
-The first self-check tried one pulse, at 72, with perfect timing. When 16 faults were put into the program on purpose, it noticed 4. It now covers rates from 50 to 180, pauses, frame rate changes, flickering light and signals with no pulse. It also draws a face, makes short videos of it with a pulse in the skin, and runs the whole program on them.
+The first self-check tried one pulse, at 72, with perfect timing. When 16 faults were put into the program on purpose, it noticed 4. It now covers rates from 50 to 180, pauses, frame rate changes, too few frames, flickering light and signals with no pulse. It also draws a face, makes short videos of it with a pulse in the skin, and runs the whole program on them.
 
 Of 18 deliberate faults in the new version, it catches 17. The one it misses is removing a smoothing step, which made no difference to these simulated signals.
 

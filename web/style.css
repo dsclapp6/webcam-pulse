@@ -65,6 +65,7 @@ th, td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid v
 thead th { color: var(--mute); font-weight: 400; }
 
 footer { margin-top: clamp(48px, 7vw, 88px); padding-top: 24px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px var(--gap); font-size: 16px; color: var(--mute); }
+footer a { display: inline-block; padding: 4px 0; } /* tall enough to tap */
 
 @media (max-width: 760px) {
   header { display: block; margin-bottom: 16px; }

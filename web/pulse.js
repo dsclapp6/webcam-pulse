@@ -4,6 +4,7 @@ export const RATE = 30;      // samples per second after evening out the frame t
 export const WINDOW = 15;    // seconds of signal behind each reading
 export const START = 10;     // seconds needed before the first reading
 const MAX_GAP = 1;           // a longer pause between frames restarts the window, in seconds
+export const MIN_FPS = 8;           // with fewer frames, a fast pulse looks like a slower one
 const LOW = 42, HIGH = 240;  // beats per minute
 const SHOW = 0.35, STRONG = 0.5, WALL = 0.2; // chosen on real faces, see BUILD_LOG.md
 
@@ -83,9 +84,17 @@ export class Reader {
     return this.samples.length ? this.samples.at(-1).t - this.samples[0].t : 0;
   }
 
-  /** state is "starting", "weak", "wall", "fair" or "strong"; only the last two are worth a number. */
+  /** Lowest frame rate over any 5 seconds' worth of frames. An average would hide a camera that slows down partway. */
+  get slowest() {
+    const n = 5 * MIN_FPS, s = this.samples;
+    if (s.length <= n) return (s.length - 1) / this.seconds;
+    return n / s.slice(n).reduce((most, { t }, i) => Math.max(most, t - s[i].t), 0);
+  }
+
+  /** state is "starting", "slow", "weak", "wall", "fair" or "strong"; only the last two are worth a number. */
   read() {
     if (this.seconds < START) return { state: "starting", quality: 0 };
+    if (this.slowest < MIN_FPS - 1e-6) return { state: "slow", quality: 0 };
     const times = this.samples.map((s) => s.t);
     const skin = bpm(pos(resample(times, this.samples.map((s) => s.skin))));
     let state = skin.quality > STRONG ? "strong" : skin.quality > SHOW ? "fair" : "weak";

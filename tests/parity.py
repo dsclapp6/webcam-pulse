@@ -27,6 +27,11 @@ for name, t in {"steady": even, "0.9 s pause": even[(even < 12) | (even >= 12.9)
     for rate in (50, 90, 130, 170):
         known[len(cases)] = name, rate
         cases.append((t, pulse.simulate(t, rate, rng, flicker=1.7), [np.full((len(t), 3), 120.0), None]))
+slow = {}
+for name, t in {"3 fps": np.arange(0, 20, 1 / 3), "5 fps": np.arange(0, 20, 1 / 5), "30 to 4 fps": np.r_[even[even < 8], np.arange(8, 20, 1 / 4)],
+                "4 to 30 fps": np.r_[np.arange(0, 15, 1 / 4), even[even >= 15]]}.items():
+    slow[len(cases)] = name
+    cases.append((t, pulse.simulate(t, 90, rng), [np.full((len(t), 3), 120.0), None]))
 points = rng.uniform(0, 1, (20, 6, 2)) * 40 + [[60, 60], [110, 62], [85, 85], [86, 110], [40, 70], [130, 72]]
 picture = rng.integers(0, 256, (160, 200, 3), np.uint8)  # RGB
 faces = [cv2.GaussianBlur(rng.integers(0, 256, (128, 128, 3), np.uint8), (0, 0), s) for s in (1, 3, 8)]
@@ -40,7 +45,7 @@ const readings = data.cases.map(({ t, skin, wall }) => {
   const reader = new Reader();
   t.forEach((time, i) => reader.add(time, skin[i], [wall[i], null]));
   const { state, rate, quality } = reader.read();
-  return [state, rate, quality];
+  return [state, rate ?? null, quality];
 });
 const { width, height, pixels } = data.picture;
 const read = (x0, y0, w, h) => {
@@ -70,6 +75,7 @@ for i, ((t, skin, walls), got) in enumerate(zip(cases, js["readings"])):
     state, rate, quality, _ = reader.read()
     assert got[0] == state and got[1] == rate and abs(got[2] - quality) < 1e-6, (got, state, rate, quality)
     states[state] = states.get(state, 0) + 1
+    assert i not in slow or state == "slow", (slow[i], state)
     if i in known:
         name, true = known[i]
         assert state in ("fair", "strong") and abs(rate - true) <= 3, (name, true, state, rate)
@@ -84,4 +90,4 @@ for f, (score, found) in zip(faces, js["faces"]):
     worst = max(worst, abs(score - want_score), np.abs(np.array(found) * 128 - want).max())
 assert worst < .01, worst
 print(f"parity ok: {len(cases)} signals ({states}), {len(points) * 5} patches and {len(faces)} pictures give the same answers; "
-      f"{len(known)} with pauses or frame rate changes are right too")
+      f"{len(known)} with pauses or frame rate changes are right too, {len(slow)} with too few frames give no number")

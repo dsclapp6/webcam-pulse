@@ -18,6 +18,7 @@ FS = 30            # samples per second after evening out the frame times
 WINDOW_S = 15      # seconds of signal behind each reading
 START_S = 10       # seconds needed before the first reading
 MAX_GAP_S = 1      # a longer pause between frames restarts the window
+MIN_FPS = 8        # with fewer frames, a fast pulse looks like a slower one
 LO, HI = 0.7, 4.0  # Hz band = 42-240 bpm
 SHOW = 0.35        # least quality worth a number, chosen on real faces (see BUILD_LOG.md)
 STRONG = 0.5       # quality of a strong signal
@@ -82,10 +83,18 @@ class Reader:
     def seconds(self):
         return self.times[-1] - self.times[0] if self.times else 0
 
+    @property
+    def slowest(self):
+        """Lowest frame rate over any 5 seconds' worth of frames. An average would hide a camera that slows down partway."""
+        n, times = 5 * MIN_FPS, np.array(self.times)
+        return n / (times[n:] - times[:-n]).max() if len(times) > n else (len(times) - 1) / self.seconds
+
     def read(self):
-        """-> (state, bpm, quality, wave); state is 'starting', 'weak', 'wall', 'fair' or 'strong'."""
+        """-> (state, bpm, quality, wave); state is 'starting', 'slow', 'weak', 'wall', 'fair' or 'strong'."""
         if self.seconds < START_S:
             return "starting", None, 0.0, None
+        if self.slowest < MIN_FPS - 1e-6:
+            return "slow", None, 0.0, None
         wave = pos(resample(self.times, self.skin))
         rate, quality = bpm(wave)
         if quality <= SHOW:
@@ -174,7 +183,8 @@ def sample(frame, points):
 
 # ---- program ----
 
-MESSAGES = {"weak": "signal too weak - hold still, face the light", "wall": "the background has this rhythm too - try other light"}
+MESSAGES = {"slow": f"too few frames - it needs {MIN_FPS} a second",
+            "weak": "signal too weak - hold still, face the light", "wall": "the background has this rhythm too - try other light"}
 
 
 def draw(frame, points, reader, reading):
@@ -302,6 +312,14 @@ def selftest():
                 state, got, _, _ = read(times, simulate(times, rate, rng, flicker=flicker))
                 assert state in ("fair", "strong") and abs(got - rate) <= 3, (name, flicker, rate, state, got)
                 errors.append(abs(got - rate))
+    for name, times in {"3 fps": np.arange(0, 16, 1 / 3), "5 fps": np.arange(0, 16, 1 / 5), "7 fps": np.arange(0, 16, 1 / 7),
+                        "30 to 4 fps": np.r_[even[even < 4], np.arange(4, 16, 1 / 4)],
+                        "4 to 30 fps": np.r_[np.arange(0, 11, 1 / 4), even[even >= 11]]}.items():
+        for rate in (60, 90, 150):
+            assert read(times, simulate(times, rate, rng))[0] == "slow", (name, rate, "has too few frames for a number")
+    for rate in (60, 90, 150):
+        state, got, _, _ = read(even[::3], simulate(even[::3], rate, rng, noise=.05))
+        assert state in ("fair", "strong") and abs(got - rate) <= 3, ("10 fps is enough", rate, state, got)
     false = sum(read(even, simulate(even, 60, rng, pulse=0))[0] in ("fair", "strong") for _ in range(100))
     assert false <= 5, f"{false} of 100 pulse-free signals got a number"
     skin = simulate(even, 75, rng)
@@ -319,6 +337,8 @@ def selftest():
             make_clip(clip, rate, 14, fps, rng)
             shown = run(str(clip), show=False)
             assert shown and max(abs(r - rate) for r in shown) <= 3, (rate, fps, shown)
+        make_clip(clip, 90, 14, 4, rng)
+        assert not run(str(clip), show=False), "4 frames a second is too few for a number"
         make_clip(clip, 72, 5, 30, rng)
         assert not run(str(clip), show=False), "a 5 second clip is too short for a number"
     print(f"selftest ok: {len(errors)} simulated pulses from 50 to 180 bpm, largest error {max(errors):.0f} bpm; "

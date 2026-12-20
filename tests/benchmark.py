@@ -9,12 +9,14 @@ These people were picked at random and kept out of all tuning. The dataset shows
 import csv
 import json
 import random
+import ssl
 import sys
 import urllib.request
 from datetime import datetime
 from multiprocessing import Pool
 from pathlib import Path
 
+import certifi
 import cv2
 import numpy as np
 
@@ -23,6 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 import pulse
 
 URL = "https://huggingface.co/datasets/kyegorov/mcd_rppg/resolve/main/"
+SSL = ssl.create_default_context(cafile=certifi.where())  # python.org's Mac build comes without certificates
 
 
 def people(folder):
@@ -37,7 +40,7 @@ def download(folder):
         if not out.exists():
             out.parent.mkdir(parents=True, exist_ok=True)
             request = urllib.request.Request(URL + path, headers={"Range": f"bytes=0-{limit - 1}"} if limit else {})
-            out.write_bytes(urllib.request.urlopen(request).read())
+            out.write_bytes(urllib.request.urlopen(request, context=SSL).read())
 
     get("db.csv")
     for person in people(folder):
@@ -115,7 +118,7 @@ if __name__ == "__main__":
     jobs = [(folder, p, s) for p in people(folder) for s in ("before", "after")]
     with Pool(4) as pool:
         clips = pool.map(clip, jobs, chunksize=1)
-    # people are numbered afresh, so nothing here points back to the dataset's subjects
+    # People are numbered in the order people() gives. Its seed is fixed, so a number can be matched to a subject in the public dataset.
     (HERE / "results.json").write_text("[\n" + ",\n".join(json.dumps([i // 2 + 1, jobs[i][2], c]) for i, c in enumerate(clips)) + "\n]\n")
     rows = [r for c in clips for r in c if r[4]]
     score(rows, "every reading")

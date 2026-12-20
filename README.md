@@ -70,12 +70,22 @@ Tested on 40 people from [MCD-rPPG](https://huggingface.co/datasets/kyegorov/mcd
 
 It gave at least one number in 72 of the 80 videos and for all 40 people. The middle reading of a video was within 5 bpm in 64 of the 70 videos that could be scored, so a whole video can still be wrong. The first number came after 15 seconds in a typical video.
 
-- **Fast hearts are barely tested.** The true rates behind those numbers ran from 57 to 110 bpm. Above that there are only simulated pulses.
+The average error counts every reading equally, so videos that were easy to read weigh more. Counting each of those 70 videos equally, it is 1.7 bpm.
 
-- **Simulated pulses:** all 280, from 50 to 180 bpm with pauses, frame rate changes and flickering light, read within 1 bpm. Of 100 simulated signals with no pulse, 1 got a number.
-- **Same answer in both versions:** on 60 test signals, 100 patches and 3 pictures, the website and `pulse.py` agree.
+**It answers less often when the heart is faster:**
+
+| True heart rate | How often it showed a number |
+|---|---|
+| 60 to 89 bpm | 50% |
+| 90 to 99 bpm | 21% |
+| 100 to 119 bpm | 5% |
+
+- **Fast hearts are barely tested.** The true rates behind those numbers ran from 57 to 110 bpm. Above that there are only simulated pulses.
+- **Simulated pulses:** all 280, from 50 to 180 bpm with pauses, frame rate changes and flickering light, read within 1 bpm. Of 100 simulated signals with no pulse, 3 got a number.
+- **Same answer in both versions:** on 84 test signals, 100 patches and 3 pictures, the website and `pulse.py` agree.
 - **Not tested:** skin tone. The signal is fainter on darker skin, so expect fewer readings there, and possibly worse ones.
 - **Not tested:** a live webcam next to a heart-rate monitor. The test videos are webcam recordings of people sitting still in one lab.
+- **It needs at least 8 frames a second.** With fewer, a fast pulse can look like a slower one, so it shows no number and says why.
 - **What weakens it:** head movement, dim or flickering light, and video compression. Clips sent through messaging apps may give no reading at all.
 
 This is a learning project, not a medical device.
