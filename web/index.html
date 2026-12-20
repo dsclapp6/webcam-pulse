@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webcam Pulse: your heart rate from the color of your face</title>
+<meta name="description" content="Reads your heart rate from the color of your face, using an ordinary webcam. Runs in your browser, and video never leaves your device.">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<link rel="canonical" href="https://pulse.darioushclapp.com/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Webcam Pulse</h1>
+  <p>Your heart changes the color of your face with every beat. Too little to see, but enough for a webcam to count.</p>
+</header>
+
+<main>
+  <section id="tool" aria-label="Pulse reader">
+    <div id="stage">
+      <canvas id="view" width="640" height="480" role="img" aria-label="Drawing of a face with the three skin patches the reader uses: forehead and both cheeks"></canvas>
+      <video id="video" playsinline muted></video>
+      <p id="source">Simulated face</p>
+    </div>
+
+    <div id="readout">
+      <p id="reading"><span id="number">--</span> <span id="unit">beats per minute</span></p>
+      <div id="trust">
+        <svg id="bars" viewBox="0 0 46 28" width="46" height="28" aria-hidden="true"><rect x="0" y="18" width="12" height="10" rx="2"/><rect x="17" y="10" width="12" height="18" rx="2"/><rect x="34" y="0" width="12" height="28" rx="2"/></svg>
+        <p id="status" role="status"></p>
+      </div>
+      <p id="hint"></p>
+
+      <div id="sim">
+        <label for="rate">Set the simulated heart to <output id="rate-out" for="rate">72</output> bpm</label>
+        <input id="rate" type="range" min="48" max="180" value="72">
+      </div>
+
+      <div id="actions">
+        <button id="camera" class="main">Use my camera</button>
+        <label id="pick" class="button">Open a face video<input id="file" type="file" accept="video/*"></label>
+        <button id="stop" hidden>Stop</button>
+      </div>
+      <p id="privacy">Your video never leaves this device. Not a medical device.</p>
+    </div>
+
+    <figure id="time">
+      <figcaption><span>What the camera sees</span> <span class="key" id="window-label">last 15 seconds</span></figcaption>
+      <canvas id="strip" role="img" aria-label="Skin color over the last 15 seconds, one stripe per video frame"></canvas>
+      <figcaption><span>The same skin, heartbeat exaggerated</span></figcaption>
+      <canvas id="boost" role="img" aria-label="The same skin color with the recovered heartbeat made strong enough to see"></canvas>
+      <figcaption><span>The pulse wave found in it</span></figcaption>
+      <canvas id="wave" role="img" aria-label="The pulse wave recovered from the skin color"></canvas>
+    </figure>
+
+    <figure id="rhythms">
+      <figcaption><span>Strength of each rhythm</span></figcaption>
+      <canvas id="spectrum" role="img" aria-label="Strength of every rhythm from 42 to 240 beats per minute. The tallest peak is the reading."></canvas>
+    </figure>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <ol>
+      <li><strong>Find skin.</strong> A small face finder marks your eyes and mouth. The code places patches on your forehead and cheeks and averages their color, frame by frame.</li>
+      <li><strong>Cancel the light.</strong> When a light dims, red, green and blue drop together. Blood moves each by a different amount. A published method called POS uses that difference to keep the pulse and drop most of the lighting.</li>
+      <li><strong>Pick the rhythm.</strong> The strongest steady beat between 42 and 240 per minute is your heart rate.</li>
+      <li><strong>Doubt it.</strong> If the beat is faint, or the wall beside you shows the same one, the page says so instead of giving a number.</li>
+    </ol>
+    <p>The page stays white on purpose: in a dim room, your screen helps light your face.</p>
+  </section>
+
+  <section id="accuracy">
+    <h2>How accurate is it?</h2>
+    <p>It was tested on 40 people from a public dataset, filmed by webcam with a pulse sensor on one finger, at rest and after exercise.</p>
+    <table>
+      <thead><tr><th scope="col">What it showed</th><th scope="col">How often</th><th scope="col">Average error</th><th scope="col">Within 5 bpm</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Any number</th><td>41%</td><td>0.9 bpm</td><td>97%</td></tr>
+        <tr><th scope="row">Strong signal</th><td>17%</td><td>0.4 bpm</td><td>99%</td></tr>
+        <tr><th scope="row">Fair signal</th><td>23%</td><td>1.2 bpm</td><td>96%</td></tr>
+        <tr><th scope="row">No number</th><td>59%</td><td></td><td></td></tr>
+      </tbody>
+    </table>
+    <p>So it often declines to answer, and is usually right when it does answer. It can still be wrong for a whole video: that happened in 6 of 70. True rates ran from 57 to 110, so faster hearts are only tested with simulated pulses.</p>
+    <p>The test used the Python version. This page runs the same steps, and gives the same answers on shared test signals. Faces came from <a href="https://huggingface.co/datasets/kyegorov/mcd_rppg">MCD-rPPG</a> (Egorov et al., CC BY 4.0).</p>
+  </section>
+
+  <section id="limits">
+    <h2>When it struggles</h2>
+    <ul>
+      <li><strong>Movement.</strong> Talking, nodding or holding the phone in your hand can drown the pulse. Prop the phone up.</li>
+      <li><strong>Light.</strong> Dim, flickering or one-sided light hides the signal. Daylight from in front is best.</li>
+      <li><strong>Compressed video.</strong> Clips from messaging apps often have the pulse squeezed out of them. Use the original file.</li>
+      <li><strong>Skin tone.</strong> The signal is fainter on darker skin. This hasn't been measured here, so expect fewer readings, and possibly worse ones.</li>
+    </ul>
+    <p>This is a learning project, not a medical device. Don't use it to make decisions about your health.</p>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/dsclapp6/webcam-pulse">Code and build log on GitHub</a></p>
+  <p><a href="https://darioushclapp.com">More projects at darioushclapp.com</a></p>
+  <p>Pulse method: POS, Wang et al. 2017. Face finder: Google's BlazeFace model (Apache 2.0). Type: Atkinson Hyperlegible Next (OFL). <a href="licenses.txt">License texts</a>.</p>
+</footer>
+</body>
+</html>

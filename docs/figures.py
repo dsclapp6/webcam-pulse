@@ -9,7 +9,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
-from pulse import HI, LO, WINDOW_S, bpm, pos, skin_rois
+from pulse import FS, HI, LO, WINDOW_S, bpm, patches, pos, simulate, spectrum
 
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 THEMES = {
@@ -20,25 +20,15 @@ THEMES = {
 }
 
 
-def test_signal():
-    """The same simulated skin that `pulse.py --selftest` uses."""
-    fs, true_bpm = 30, 72
-    t = np.arange(WINDOW_S * fs) / fs
-    rng = np.random.default_rng(0)
-    pulse = np.sin(2 * np.pi * true_bpm / 60 * t)
-    light = 1 + 0.05 * np.sin(2 * np.pi * 0.1 * t)
-    skin = np.array([180, 120, 100]) * (1 + np.outer(pulse, [0.0007, 0.0025, 0.0010]))
-    return fs, true_bpm, skin * light[:, None] + rng.normal(0, 0.3, (len(t), 3))
-
-
-FS, TRUE, RGB = test_signal()
-WAVE = pos(RGB, FS)
-RATE, _ = bpm(WAVE, FS)
-# the picked rhythm on its own: the wave at RATE that fits the recovered signal best
+TRUE = 72
+RGB = simulate(np.arange(WINDOW_S * FS) / FS, TRUE, np.random.default_rng(0))  # the skin `pulse.py --selftest` uses
+WAVE = -pos(RGB)  # more blood is darker skin, so flip
+RATE, _ = bpm(WAVE)
+# a smooth wave at RATE, placed where it fits the recovered signal best; drawn here only, pulse.py doesn't make it
 _angle = 2 * np.pi * RATE / 60 * np.arange(len(WAVE)) / FS
 _basis = np.column_stack([np.sin(_angle), np.cos(_angle)])
 RHYTHM = _basis @ np.linalg.lstsq(_basis, WAVE, rcond=None)[0]
-assert round(RATE) == 71, "pulse.py's result changed: update the README and the alt text too"
+assert round(RATE) == TRUE, "pulse.py's result changed: update the README and the alt text too"
 
 
 def points(y, x0, x1, top, bottom, scale=None):
@@ -84,17 +74,17 @@ def hero(c, w, band, wave_h, size):
             f'<text x="{w}" y="{head}" text-anchor="end" fill="{c["mute"]}" font-size="{size}">'
             f'<tspan fill="{c["ink"]}" font-size="{size * 2.6}" font-weight="700">{RATE:.0f}</tspan> bpm (true: {TRUE})</text>',
             line(points(WAVE, 4, w - 4, top, bottom), c["faint"], 1.5), line(p, c["accent"], 3)]
-    for s, anchor in ((0, "start"), (5, "middle"), (10, "end")):
+    for s, anchor in ((0, "start"), (5, "middle"), (10, "middle"), (15, "end")):
         out.append(text(w * s / WINDOW_S, axis, f"{s} s", c["mute"], size * .85, anchor=anchor))
     out.append(f'<g class="m"><path d="M0 {y0}V{y0 + band}" stroke="#fff" stroke-width="2" opacity=".8"/></g>'
                f'<circle class="m y" r="6" fill="{c["accent"]}" stroke="{c["bg"]}" stroke-width="2"/>')
-    # the marker crosses the 10-second recording in 10 seconds, so it beats at the measured rate
+    # the marker crosses the 15-second recording in 15 seconds, so it beats at the measured rate
     steps = range(0, len(p), 2)
     frames = "".join(f"{i / (len(p) - 1):.2%}{{transform:translate({p[i][0]:.1f}px,{p[i][1]:.1f}px)}}" for i in steps)
     style = (f"@keyframes x{{to{{transform:translateX({w}px)}}}}@keyframes y{{{frames}to{{transform:translate({p[-1][0]:.1f}px,{p[-1][1]:.1f}px)}}}}"
              f".m{{animation:x {WINDOW_S}s linear infinite}}.y{{animation-name:y}}"
              "@media(prefers-reduced-motion:reduce){.m{display:none}}")
-    title = f"Ten seconds of simulated skin color, and the {RATE:.0f} bpm pulse recovered from it"
+    title = f"Fifteen seconds of simulated skin color, and the {RATE:.0f} bpm pulse recovered from it"
     return svg(w, round(axis + size * .6), c, title, "".join(out), style)
 
 
@@ -105,13 +95,14 @@ def steps(c, w, columns, size):
     row = art + size * 4
 
     def face(x, y):
-        s = art / 1.25                                  # a face box, and the patches pulse.py samples inside it
-        bx, by = x + (pw - s) / 2, y + art * .1
-        cx = bx + s / 2
+        s = art / 1.25
+        by = y + art * .1
+        cx = x + pw / 2
         parts = [f'<ellipse cx="{cx}" cy="{by + s * .5}" rx="{s * .42}" ry="{s * .56}" fill="none" stroke="{c["mute"]}" stroke-width="2"/>',
                  f'<path d="M{cx - s * .22} {by + s * .42}h{s * .12}M{cx + s * .1} {by + s * .42}h{s * .12}M{cx - s * .11} {by + s * .86}h{s * .22}" stroke="{c["mute"]}" stroke-width="2" stroke-linecap="round"/>']
-        for x0, y0, x1, y1 in skin_rois(bx, by, s, s):
-            parts.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}" rx="2" fill="{c["accent"]}" fill-opacity=".25" stroke="{c["accent"]}" stroke-width="2"/>')
+        landmarks = np.array([(cx - s * .16, by + s * .42), (cx + s * .16, by + s * .42), (cx, by + s * .64), (cx, by + s * .86)])
+        for (px, py), a, b in patches(landmarks)[2]:    # where pulse.py samples a face with these eyes, nose and mouth
+            parts.append(f'<rect x="{px - a:.1f}" y="{py - b:.1f}" width="{2 * a:.1f}" height="{2 * b:.1f}" rx="2" fill="{c["accent"]}" fill-opacity=".25" stroke="{c["accent"]}" stroke-width="2"/>')
         return "".join(parts)
 
     def colors(x, y):
@@ -124,12 +115,9 @@ def steps(c, w, columns, size):
         return line(points(WAVE, x, x + pw, y + 25, y + art - 25), c["mute"], 1.5)
 
     def rhythm(x, y):
-        nfft = FS * 60                                  # same spectrum as bpm()
-        power = np.abs(np.fft.rfft((WAVE - WAVE.mean()) * np.hanning(len(WAVE)), nfft)) ** 2
-        freqs = np.fft.rfftfreq(nfft, 1 / FS)
-        band = (freqs >= LO) & (freqs <= HI)
-        p = points(power[band], x, x + pw, y + 24, y + art - 20)
-        px, py = p[np.argmax(power[band])]
+        power = spectrum(WAVE)[1]
+        p = points(power, x, x + pw, y + 24, y + art - 20)
+        px, py = p[np.argmax(power)]
         return (f'<path d="M{x} {y + art - 20}H{x + pw}" stroke="{c["line"]}"/>' + line(p, c["accent"])
                 + text(round(px + 10, 1), round(py + 8, 1), f"{RATE:.0f} bpm", c["ink"], size, 600)
                 + text(x, y + art - 2, f"{LO * 60:.0f}", c["mute"], size * .85)

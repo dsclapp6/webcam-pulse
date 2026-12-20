@@ -1,23 +1,38 @@
-"""Webcam pulse (rPPG): face -> skin color over time -> POS -> BPM.
+"""Webcam pulse (rPPG): face -> skin color over time -> POS -> heart rate.
 
-Usage:
-  python pulse.py              # live webcam (click the window, then q/Esc to quit)
-  python pulse.py 1            # use camera 1 if camera 0 is the wrong one
-  python pulse.py video.mp4    # uploaded video
-  python pulse.py --selftest   # check the math on a synthetic pulse
+  python pulse.py              live webcam (click the window, then q or Esc to quit)
+  python pulse.py 1            use camera 1 if camera 0 is the wrong one
+  python pulse.py video.mp4    read a video file
+  python pulse.py --selftest   check the math on simulated pulses
 """
+import argparse
 import sys
 import time
-from collections import deque
+from pathlib import Path
 
 import cv2
 import numpy as np
 
-WINDOW_S = 10    # seconds of signal used for each BPM estimate
+FS = 30            # samples per second after evening out the frame times
+WINDOW_S = 15      # seconds of signal behind each reading
+START_S = 10       # seconds needed before the first reading
+MAX_GAP_S = 1      # a longer pause between frames restarts the window
 LO, HI = 0.7, 4.0  # Hz band = 42-240 bpm
+SHOW = 0.35        # least quality worth a number, chosen on real faces (see BUILD_LOG.md)
+STRONG = 0.5       # quality of a strong signal
+WALL = 0.2         # a background rhythm this clear, at the same rate, means the pulse isn't from skin
+
+# ---- signal: the same steps as web/pulse.js; tests/parity.py compares them ----
 
 
-def pos(rgb, fs):
+def resample(times, colors):
+    """Camera frames arrive unevenly. Work out the color at evenly spaced times instead."""
+    times, colors = np.asarray(times), np.asarray(colors)
+    grid = times[0] + np.arange(int((times[-1] - times[0]) * FS + 1e-9) + 1) / FS
+    return np.column_stack([np.interp(grid, times, c) for c in colors.T])
+
+
+def pos(rgb, fs=FS):
     """POS (Wang et al. 2017): rgb is (N, 3) mean skin color per frame -> pulse signal (N,)."""
     n, l = len(rgb), int(1.6 * fs)
     h = np.zeros(n)
@@ -30,119 +45,261 @@ def pos(rgb, fs):
     return h
 
 
-def bpm(signal, fs):
-    """Strongest frequency in the heart-rate band -> (bpm, quality 0-1)."""
-    sig = (signal - signal.mean()) * np.hanning(len(signal))
-    nfft = max(len(sig), int(fs * 60))  # zero-pad so peaks land between 6-bpm FFT bins
-    power = np.abs(np.fft.rfft(sig, nfft)) ** 2
-    freqs = np.fft.rfftfreq(nfft, 1 / fs)
-    band = (freqs >= LO) & (freqs <= HI)
-    i = np.argmax(power[band])
-    peak = freqs[band][i]
-    # quality: share of band power within +-0.15 Hz of the peak
-    quality = power[band & (np.abs(freqs - peak) < 0.15)].sum() / power[band].sum()
-    return peak * 60, quality
+def spectrum(wave, fs=FS):
+    """Strength of every rhythm a heart could have, one per beat per minute -> (rates, power)."""
+    sig = (wave - wave.mean()) * np.hanning(len(wave))
+    rates = np.arange(np.ceil(LO * 60 - 1e-9), HI * 60 + 1e-9)
+    power = np.abs(np.exp(-2j * np.pi * np.outer(rates / 60, np.arange(len(sig)) / fs)) @ sig) ** 2
+    return rates, power * np.sqrt(rates)  # small head movements are strongest at slow rhythms and drag readings low
 
 
-def skin_rois(x, y, w, h):
-    """Forehead + both cheeks as fractions of the face box (avoids eyes, mouth, hair)."""
-    return [
-        (x + 0.30 * w, y + 0.08 * h, x + 0.70 * w, y + 0.25 * h),
-        (x + 0.15 * w, y + 0.55 * h, x + 0.35 * w, y + 0.75 * h),
-        (x + 0.65 * w, y + 0.55 * h, x + 0.85 * w, y + 0.75 * h),
-    ]
+def bpm(wave, fs=FS):
+    """Strongest rhythm -> (bpm, quality 0-1), where quality is the share of the signal at that rhythm."""
+    rates, power = spectrum(wave, fs)
+    peak = rates[np.argmax(power)]
+    total = power.sum()
+    return peak, power[np.abs(rates - peak) < 9].sum() / total if total else 0.0
 
 
-def run(source):
-    cap = cv2.VideoCapture(source)
-    if not cap.isOpened():
-        sys.exit(f"Could not open {source!r} (on macOS, give your terminal Camera access in System Settings).")
+class Reader:
+    """Collects colors with their times and turns the last WINDOW_S seconds into a reading."""
+
+    def __init__(self):
+        self.times, self.skin, self.walls = [], [], []
+
+    def add(self, t, skin, walls=()):
+        """skin: mean color of the skin patches. walls: color beside the head, left and right (None if out of frame)."""
+        if self.times and not 0 < t - self.times[-1] <= MAX_GAP_S:
+            self.__init__()
+        self.times.append(t)
+        self.skin.append(skin)
+        self.walls.append([w if w is not None else [np.nan] * 3 for w in walls])
+        while t - self.times[0] > WINDOW_S:
+            del self.times[0], self.skin[0], self.walls[0]
+
+    @property
+    def seconds(self):
+        return self.times[-1] - self.times[0] if self.times else 0
+
+    def read(self):
+        """-> (state, bpm, quality, wave); state is 'starting', 'weak', 'wall', 'fair' or 'strong'."""
+        if self.seconds < START_S:
+            return "starting", None, 0.0, None
+        wave = pos(resample(self.times, self.skin))
+        rate, quality = bpm(wave)
+        if quality <= SHOW:
+            return "weak", rate, quality, wave
+        for wall in np.moveaxis(np.array(self.walls), 1, 0):
+            if np.isfinite(wall).all():
+                wall_rate, wall_quality = bpm(pos(resample(self.times, wall)))
+                if abs(wall_rate - rate) <= 5 and wall_quality > WALL:
+                    return "wall", rate, quality, wave
+        return "strong" if quality > STRONG else "fair", rate, quality, wave
+
+
+# ---- face: find it, then follow six landmarks ----
+
+# where the network's 896 candidate faces sit: 2 per cell on a 16x16 grid, 6 per cell on an 8x8 grid
+ANCHORS = np.array([((x + .5) / g, (y + .5) / g) for g, k in ((16, 2), (8, 6)) for y in range(g) for x in range(g) for _ in range(k)])
+
+
+def find_face(net, frame, near=None):
+    """Most likely face -> (score, 6 points: two eyes, nose, mouth, two ears). `near`: last points, to search closely."""
+    h, w = frame.shape[:2]
+    (cx, cy), side = ((w / 2, h / 2), max(w, h)) if near is None else (near[:4].mean(0), 5 * np.hypot(*(near[1] - near[0])))
+    scale = 128 / side
+    if side > 256:
+        frame = cv2.blur(frame, (int(side / 128),) * 2)  # average before shrinking, or fine detail turns to noise
+    crop = cv2.warpAffine(frame, np.float32([[scale, 0, 64 - cx * scale], [0, scale, 64 - cy * scale]]), (128, 128))
+    net.setInput(cv2.dnn.blobFromImage(crop, 1 / 127.5, (128, 128), (127.5,) * 3, swapRB=True))
+    score, shape = sorted((o[0] for o in net.forward(net.getUnconnectedOutLayersNames())), key=lambda o: o.shape[1])
+    i = score[:, 0].argmax()
+    points = shape[i].reshape(8, 2)[2:] / 128 + ANCHORS[i]
+    return 1 / (1 + np.exp(-score[i, 0])), points * side + (cx - side / 2, cy - side / 2)
+
+
+def patches(points):
+    """Landmarks -> the face's own axes, 3 skin patches (forehead, cheeks), 2 wall patches. Patch: (center, half w, half h)."""
+    eyes, mouth = (points[0] + points[1]) / 2, points[3]
+    across = points[1] - points[0]
+    d = np.hypot(*across)
+    across = across / d
+    down = np.array([-across[1], across[0]])
+    m = (mouth - eyes) @ down
+    skin = [(eyes - .62 * d * down, .5 * d, .2 * d)]
+    skin += [(eyes + .55 * m * down + side * .6 * d * across, .2 * d, .25 * m) for side in (-1, 1)]
+    walls = [(eyes + side * 2.3 * d * across, .4 * d, .4 * d) for side in (-1, 1)]
+    return across, down, skin, walls
+
+
+def average(frame, across, down, patch):
+    """Mean RGB inside a tilted rectangle, or None if it is outside the frame."""
+    center, a, b = patch
+    reach = np.abs(across) * a + np.abs(down) * b
+    x0, y0 = np.maximum(np.floor(center - reach), 0).astype(int)
+    x1, y1 = np.maximum(np.ceil(center + reach) + 1, 0).astype(int)
+    part = frame[y0:y1, x0:x1]
+    y, x = np.mgrid[y0:y0 + part.shape[0], x0:x0 + part.shape[1]]
+    x, y = x - center[0], y - center[1]
+    inside = (np.abs(x * across[0] + y * across[1]) <= a) & (np.abs(x * down[0] + y * down[1]) <= b)
+    return part[inside].mean(axis=0)[::-1] if inside.any() else None  # BGR -> RGB
+
+
+class Face:
+    """Follows one face. Smooths its landmarks, because jumping patches would add a signal of their own."""
+
+    def __init__(self):
+        self.net = cv2.dnn.readNetFromTFLite(str(Path(__file__).with_name("face.tflite")))
+        self.points, self.seen, self.i = None, 0.0, 0
+
+    def update(self, t, frame):
+        self.i += 1
+        if self.i % 3 == 1:  # every third frame is often enough, and leaves time to keep up with the camera
+            score, points = find_face(self.net, frame, self.points)
+            if score > .5:
+                self.points = points if self.points is None else .73 * self.points + .27 * points
+                self.seen = t
+        if self.points is not None and t - self.seen > 1:
+            self.points = None  # face gone: those patches are wall now
+        return self.points
+
+
+def sample(frame, points):
+    """-> (mean skin color or None, [wall colors])"""
+    across, down, skin, walls = patches(points)
+    colors = [c for c in (average(frame, across, down, p) for p in skin) if c is not None]
+    return np.mean(colors, axis=0) if len(colors) == 3 else None, [average(frame, across, down, p) for p in walls]
+
+
+# ---- program ----
+
+MESSAGES = {"weak": "signal too weak - hold still, face the light", "wall": "the background has this rhythm too - try other light"}
+
+
+def draw(frame, points, reader, reading):
+    state, rate, quality, wave = reading
+    shown = state in ("fair", "strong")
+    color = (0, 255, 0) if shown else (0, 200, 255)
+    if points is not None:
+        across, down, skin, _ = patches(points)
+        for c, a, b in skin:
+            corners = [c + i * a * across + j * b * down for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            cv2.polylines(frame, [np.int32(corners)], True, (0, 255, 0), 1)
+    if wave is not None:
+        pts = -wave[-150 - 48:-48]  # more blood is darker skin, so flip; the newest 1.6 s isn't complete yet
+        pts = (pts - pts.min()) / (np.ptp(pts) + 1e-9)
+        line = np.array([(10 + 2 * i, frame.shape[0] - 10 - int(60 * v)) for i, v in enumerate(pts)], np.int32)
+        cv2.polylines(frame, [line], False, (0, 0, 255), 2)
+    if points is None:
+        text = "no face found - face the camera, add light"
+    elif state == "starting":
+        text = f"measuring... {reader.seconds:.0f}/{START_S}s - hold still"
+    elif shown:
+        text = f"{rate:.0f} bpm  {state} signal ({quality:.0%})  {len(reader.times) / reader.seconds:.0f} fps"
+    else:
+        text = MESSAGES[state]
+    cv2.putText(frame, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, .7, color, 2)
+
+
+def run(source, show=True):
+    """Live camera (int) or video file (str). Returns the readings that were good enough to show."""
     is_file = isinstance(source, str)
+    if is_file and not Path(source).is_file():
+        sys.exit(f"No such file: {source}")
+    cap = cv2.VideoCapture(source)
     if not is_file:
-        # frames are timed when processed, so falling behind the camera could skew the BPM; small frames keep up
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # small frames keep up with the camera
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-    file_fs = cap.get(cv2.CAP_PROP_FPS) or 30
-    faces = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-    colors, times = deque(), deque()
-    box, last, frame_i, seen = None, (None, 0.0), 0, 0.0
-
-    while True:
+    ok, frame = cap.read()
+    if not ok:
+        sys.exit(f"Could not read {source} as a video." if is_file else
+                 f"Could not open camera {source}. On macOS, allow your terminal to use the camera in System Settings.")
+    fps = cap.get(cv2.CAP_PROP_FPS) or FS
+    face, reader, shown = Face(), Reader(), []
+    reading, next_read, t, i = ("starting", None, 0.0, None), 0.0, -1.0, 0
+    while ok:
+        # real frame times, so dropped frames don't bend the result
+        now = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 if is_file else time.time()
+        t = now if now > t or not is_file else t + 1 / fps  # some files carry no times
+        points = face.update(t, frame)
+        skin, walls = sample(frame, points) if points is not None else (None, ())
+        if points is None:
+            reader, reading = Reader(), ("starting", None, 0.0, None)
+        elif skin is not None:
+            reader.add(t, skin, walls)
+        if t >= next_read:  # one reading a second
+            reading, next_read = reader.read(), t + 1
+            if reading[0] in ("fair", "strong"):
+                shown.append(reading[1])
+        if show:
+            draw(frame, points, reader, reading)
+            cv2.imshow("pulse", frame)
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("q"), 27) or cv2.getWindowProperty("pulse", cv2.WND_PROP_VISIBLE) < 1:  # q, Esc or close button
+                break
         ok, frame = cap.read()
-        if not ok:
-            break
-        frame_i += 1
-        t = frame_i / file_fs if is_file else time.time()
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        found = faces.detectMultiScale(gray, 1.2, 5, minSize=(80, 80))
-        if len(found):
-            new = np.array(max(found, key=lambda f: f[2] * f[3]), float)
-            box = new if box is None else 0.9 * box + 0.1 * new  # smooth jitter; jumping boxes add fake signal
-            seen = t
-        elif box is not None and t - seen > 1:
-            # face gone for 1s: stop sampling the old spot (it's background now) and start fresh
-            box, last = None, (None, 0.0)
-            colors.clear(); times.clear()
-
-        if box is not None:
-            pixels = []
-            for x0, y0, x1, y1 in (map(int, r) for r in skin_rois(*box)):
-                pixels.append(frame[y0:y1, x0:x1].reshape(-1, 3))
-                cv2.rectangle(frame, (x0, y0), (x1, y1), (0, 255, 0), 1)
-            colors.append(np.concatenate(pixels).mean(axis=0)[::-1])  # BGR -> RGB
-            times.append(t)
-            while times[-1] - times[0] > WINDOW_S:
-                colors.popleft(); times.popleft()
-
-        span = times[-1] - times[0] if times else 0
-        if span > WINDOW_S * 0.8:
-            # shortcut: assumes evenly spaced frames; resample on timestamps if webcam fps is very uneven
-            fs = (len(times) - 1) / span
-            wave = pos(np.array(colors), fs)
-            last = bpm(wave, fs)
-            pts = wave[-150:]
-            pts = (pts - pts.min()) / (np.ptp(pts) + 1e-9)
-            poly = np.array([(10 + 2 * i, frame.shape[0] - 10 - int(60 * v)) for i, v in enumerate(pts)], np.int32)
-            cv2.polylines(frame, [poly], False, (0, 0, 255), 2)
-
-        value, quality = last
-        if box is None:
-            text = "no face found - face the camera, add light"
-        elif value:
-            text = f"{value:.0f} bpm  quality {quality:.0%}  {fs:.0f} fps"  # fps should be ~30; lower = frames dropping
-        else:
-            text = f"measuring... {span:.0f}/{WINDOW_S}s - hold still"
-        cv2.putText(frame, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0) if quality > 0.3 else (0, 200, 255), 2)
-        cv2.imshow("pulse", frame)
-        key = cv2.waitKey(1) & 0xFF
-        if key in (ord("q"), 27) or cv2.getWindowProperty("pulse", cv2.WND_PROP_VISIBLE) < 1:  # q, Esc, or red close button
-            break
+        i += 1
     cap.release()
     cv2.destroyAllWindows()
+    if is_file:
+        print(f"{np.median(shown):.0f} bpm (median of {len(shown)} readings, {min(shown):.0f} to {max(shown):.0f})" if shown else
+              f"No reading: {MESSAGES.get(reading[0], f'needs a face in view for at least {START_S} seconds')}")
+    return shown
+
+
+def simulate(times, rate, rng, pulse=1.0, flicker=0.1, noise=0.15):
+    """Skin color at the given times: a faint pulse, light swinging 20 times harder at `flicker` Hz, and noise."""
+    beat = np.sin(2 * np.pi * rate / 60 * times + rng.uniform(0, 2 * np.pi))
+    light = 1 + .05 * np.sin(2 * np.pi * flicker * times)
+    skin = np.array([180, 120, 100]) * (1 - pulse * np.outer(beat, [.0007, .0025, .0010]))  # more blood, darker skin
+    return skin * light[:, None] + rng.normal(0, noise, (len(times), 3))
 
 
 def selftest():
-    """Synthetic skin: 72 bpm pulse (mostly green) + slow lighting drift + noise. POS must recover 72."""
-    fs, true_bpm = 30, 72
-    t = np.arange(WINDOW_S * fs) / fs
     rng = np.random.default_rng(0)
-    pulse = np.sin(2 * np.pi * true_bpm / 60 * t)
-    light = 1 + 0.05 * np.sin(2 * np.pi * 0.1 * t)  # lighting change, same on all channels, 20x bigger than pulse
-    skin = np.array([180, 120, 100]) * (1 + np.outer(pulse, [0.0007, 0.0025, 0.0010]))
-    rgb = skin * light[:, None] + rng.normal(0, 0.3, (len(t), 3))
-    est, quality = bpm(pos(rgb, fs), fs)
-    assert abs(est - true_bpm) < 3, est
-    print(f"selftest ok: true {true_bpm} bpm, estimated {est:.1f} bpm, quality {quality:.0%}")
+    even = np.arange(0, 16, 1 / 30)
+    timings = {
+        "even 30 fps": even,
+        "0.9 s pause": even[(even < 6) | (even > 6.9)],
+        "30 to 15 fps": np.r_[even[even < 8], np.arange(8, 16, 1 / 15)],
+        "a third of frames lost": even[rng.random(len(even)) > 1 / 3],
+        "jittery 24 fps": np.sort(np.arange(0, 16, 1 / 24) + rng.normal(0, .01, 384)),
+    }
+
+    def read(times, skin, wall=None):
+        reader = Reader()
+        for i, t in enumerate(times):
+            reader.add(t, skin[i], [wall[i]] if wall is not None else [])
+        return reader.read()
+
+    errors = []
+    for name, times in timings.items():
+        for flicker in (.1, .8, 1.7, 2.5):  # the last three are inside the range searched for a pulse
+            for rate in range(50, 181, 10):
+                state, got, _, _ = read(times, simulate(times, rate, rng, flicker=flicker))
+                assert state in ("fair", "strong") and abs(got - rate) <= 3, (name, flicker, rate, state, got)
+                errors.append(abs(got - rate))
+    false = sum(read(even, simulate(even, 60, rng, pulse=0))[0] in ("fair", "strong") for _ in range(100))
+    assert false <= 5, f"{false} of 100 pulse-free signals got a number"
+    skin = simulate(even, 75, rng)
+    assert read(even, skin, wall=skin)[0] == "wall", "a rhythm shared with the background must not be shown"
+    reader = Reader()
+    for t in np.r_[even, even + 18]:
+        reader.add(t, [180, 120, 100])
+    assert reader.seconds < 16 and reader.times[0] == 18 + even[-1] - reader.seconds, "a long pause must restart the window"
+    print(f"selftest ok: {len(errors)} simulated pulses from 50 to 180 bpm, largest error {max(errors):.0f} bpm; "
+          f"{false} of 100 signals with no pulse got a number")
 
 
 if __name__ == "__main__":
-    arg = sys.argv[1] if len(sys.argv) > 1 else None
-    if arg == "--selftest":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source", nargs="?", default="0", help="camera number or video file (default: camera 0)")
+    parser.add_argument("--selftest", action="store_true", help="check the math on simulated pulses")
+    args = parser.parse_args()
+    if args.selftest:
         selftest()
     else:
-        # digits = camera index (an iPhone via Continuity Camera can take slot 0); otherwise a video path
-        source = int(arg) if arg and arg.isdigit() else (arg or 0)
         try:
-            run(source)
+            run(int(args.source) if args.source.isdigit() else args.source)
         except KeyboardInterrupt:  # Ctrl+C in the terminal
             pass

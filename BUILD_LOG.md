@@ -4,7 +4,7 @@ How this project came together, what went wrong, and what it taught. For what it
 
 ## The idea
 
-Your face changes color with every heartbeat. Blood absorbs green light, so each beat makes your skin very slightly darker. You can't see it, but a webcam records it. Follow that tiny flicker for ten seconds, count how fast it repeats, and you have a heart rate.
+Your face changes color with every heartbeat. Blood absorbs green light, so each beat makes your skin very slightly darker. You can't see it, but a webcam records it. Follow that tiny flicker for fifteen seconds, count how fast it repeats, and you have a heart rate.
 
 The hard part is that everything else in the picture is louder. A passing shadow or a small head movement changes the color far more than a heartbeat does.
 
@@ -12,7 +12,7 @@ The hard part is that everything else in the picture is louder. A passing shadow
 
 ### Average a lot of skin
 
-One pixel is mostly noise. Thousands of them averaged together are much steadier, so the program samples the forehead and both cheeks and skips the eyes, mouth and hair, which move too much.
+One pixel is mostly noise. Thousands of them averaged together are much steadier, so the program samples the forehead and both cheeks and skips the eyes and mouth, which move too much.
 
 ### Compare the colors
 
@@ -26,7 +26,7 @@ The last step asks which steady beat best explains the signal, using a Fourier t
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/steps-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="docs/steps-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/steps-dark.svg">
-  <img alt="The four steps on a simulated pulse: find skin, track its color, cancel the light, pick the rhythm at 71 bpm." src="docs/steps-light.svg" width="100%">
+  <img alt="The four steps on a simulated pulse: find skin, track its color, cancel the light, pick the rhythm at 72 bpm." src="docs/steps-light.svg" width="100%">
 </picture>
 
 *The steps, run on a simulated pulse. The face is a drawing.*
@@ -41,20 +41,50 @@ The first live run crashed because the newest version of OpenCV, the library tha
 
 The Mac had two cameras, and choosing the other one fixed the picture. The window also ignored the `q` key unless it had been clicked first, so `Esc`, the close button and `Ctrl+C` now work too.
 
-### Readings that seemed low (still open)
+### Readings that were too low
 
-Compared with a pulse counted by hand, the number looked 10 to 20 beats too low. One suspect was timing: if the program can't keep up with the camera, it misjudges how much time has passed. The video was made smaller so each frame is quicker to handle, and the frame rate now shows on screen. The hand count was rough too, and the comparison hasn't been repeated, so this one is still open.
+Compared with a pulse counted by hand, the live number looked 10 to 20 beats too low. There turned out to be two causes.
+
+**The clock.** The program worked out one average frame rate and treated every frame as evenly spaced. If the camera paused for one second in ten, the heart rate came out about 11 beats low. Now each color keeps the time its frame was taken, and the code works out the color at even steps between them. A pause longer than a second starts the measurement again.
+
+**Small head movements.** This one only showed on real faces. A public dataset has webcam videos recorded with a finger pulse sensor, so the old version could be checked against the truth: 29% of its numbers were more than 5 beats too low, and only 5% too high. Heads sway slowly, and the program sometimes locked onto the sway instead of the pulse. Four changes fixed most of it:
+
+- The patches now follow the eyes and mouth. Before, they sat at fixed places in a box around the face, and the box wobbled.
+- Slow rhythms count for a little less, because that is where movement is strongest.
+- It listens for 15 seconds instead of 10.
+- It shows no number when the rhythm is unclear. Before, it showed one anyway, in yellow.
+
+On 40 people kept out of all the tuning, the average error of the numbers shown fell from 11.9 to 0.9 beats per minute. Part of that is refusing to answer: the new version shows a number 41% of the time. But even the old version's clearest 41% were 3.3 off.
+
+Whether the camera behind that first hand count was pausing, or the head was swaying, can't be known now.
+
+### A heartbeat made by the video file
+
+Some test videos had a steady rhythm of about 149 beats a minute, on skin and wall alike. It came from the video compression, which stores a full picture every 12 frames and only changes in between. Each full picture shifts the colors slightly, and that looks like a pulse. So the program now also measures the background on both sides of the head. If the same rhythm is there, it isn't a heartbeat, and no number is shown.
 
 ### Measuring the wall
 
 If you left the picture, the program kept sampling the spot where your face had been. It now resets after one second without a face.
 
+### A slow computer looked like a missing face
+
+The website runs its face finder beside the page, so the camera isn't held up. On a very busy computer the answers came back more than a second late, and the page decided the face had gone. Now only an answer that says "no face" counts. Video files also play slower when the computer can't keep up, because a file can wait and a camera can't.
+
+## The website
+
+The same steps run in the browser at [pulse.darioushclapp.com](https://pulse.darioushclapp.com), so nothing is uploaded and nothing is installed. It is about 280 KB in all. The face network is run by about 140 lines of plain JavaScript instead of a machine-learning library of several megabytes.
+
+It opens with a simulated face, so there is something to look at before anyone decides about their camera. The page stays white even in dark mode, because the screen helps light the face.
+
+A test feeds the same signals and pictures to the Python and JavaScript versions and checks that the answers match.
+
 ## What it taught
 
-- **A believable number isn't a correct one.** The wall would have had a heart rate too.
-- **Passing a test only proves what the test covers.** The simulated pulse comes out right, 71 against a true 72, but that says nothing about a real face in a real room.
+- **A believable number isn't a correct one.** The wall would have had a heart rate too. Refusing to answer did more for accuracy than any better formula.
+- **Passing a test only proves what the test covers.** The simulated pulse always came out right. Real faces showed a fault it could never have found.
 - **Timing matters as much as color.** If the clock is off by 10%, so is the heart rate.
+- **Choose settings on one group, score on another.** Settings were picked on 20 people. The accuracy in the README comes from 40 different ones.
 
 ## What's next
 
-The missing piece is a side-by-side check against a real heart-rate monitor. Until then, treat the reading as an estimate.
+Skin tone is the biggest gap. The signal is fainter on darker skin, and the dataset used here can't show by how much. A test on people with many skin tones comes before any claim that it works for everyone.
