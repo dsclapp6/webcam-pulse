@@ -105,9 +105,9 @@ It opens already beating, at an example rate of 72. Once it has a reading, one n
 
 ### A page that could take its own pulse
 
-That light is also a trap. A screen that flushes red at 72 beats a minute lights the face at 72 beats a minute, and the camera sees it. In simulation, with a screen giving 60% of the light on the face, a face with no pulse at all got a number every time, and a true 84 was never read correctly.
+That light is also a trap. A screen that flushes red at 72 beats a minute lights the face at 72 beats a minute, and the camera sees it. In simulation, with a screen giving 60% of the light on the face, a face with no pulse at all got a number every time, and a true 84 was read correctly only 1 time in 60.
 
-So while the camera is on, the page gives off the same amount of red, green and blue light in every frame. As the middle reddens, the edges clear by exactly as much, and the size of the number counts too. The same test then read the true 84 every time, and gave the face with no pulse a number about as rarely as without a screen.
+So while the camera is on, the page gives off the same amount of red, green and blue light in every frame. As the middle reddens, the edges clear by exactly as much, and the size of the number counts too. The same test then read the true 84 every time, and never gave the face with no pulse a number. It also covers the page turning from grey to red during a reading.
 
 The flush never comes more than twice a second, because faster flashing can harm some people. Above 120 beats a minute, every second beat flushes. With reduced motion turned on, it stays still.
 
