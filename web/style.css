@@ -8,7 +8,7 @@
 html { background: var(--paper); }
 body { color: var(--ink); font: 20px/1.45 Atkinson, system-ui, sans-serif; overflow-x: clip; }
 h1, h2, #number, #say { font-family: Nunito, system-ui, sans-serif; }
-h1 { font-size: clamp(46px, 6vw, 92px); font-weight: 900; line-height: 0.98; letter-spacing: -0.025em; text-wrap: balance; }
+h1 { font-size: clamp(46px, 5.6vw, 88px); font-weight: 900; line-height: 0.98; letter-spacing: -0.025em; text-wrap: balance; }
 a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 :focus-visible, label:focus-within { outline: 4px solid var(--ink); outline-offset: 4px; }
 
@@ -20,9 +20,10 @@ a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 2px; 
 #intro p { position: absolute; top: calc(100svh - 2 * var(--pad)); transform: translateY(-100%); max-width: 17em; font-size: clamp(20px, 1.7vw, 25px); }
 body:not([data-state="sample"]) #intro { opacity: 0; visibility: hidden; }
 
-#center { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; pointer-events: none; }
-#number { --size: min(74svh, 47vw); height: 0.74em; font-size: var(--size); font-weight: 780; line-height: 0.74; letter-spacing: -0.04em; color: var(--deep); font-variant-numeric: tabular-nums; white-space: nowrap; will-change: transform; transition: color 0.4s; }
-#number.three { --size: min(74svh, 40vw); }
+#center { position: absolute; inset: 4svh 0 0; display: grid; place-content: center; justify-items: center; text-align: center; pointer-events: none; }
+#number { --size: min(64svh, 47vw); height: 0.74em; font-size: var(--size); font-weight: 780; line-height: 0.74; letter-spacing: -0.04em; color: var(--deep); font-variant-numeric: tabular-nums; white-space: nowrap; will-change: transform; transition: color 0.4s; }
+#number.three { --size: min(64svh, 40vw); }
+#spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #say { font-size: clamp(24px, 2.6vw, 38px); font-weight: 800; line-height: 1.15; min-height: 1.15em; margin-top: 0.9em; text-wrap: balance; }
 body[data-state="sample"] #say { display: none; }
 body[data-state="lost"] #number { color: #c9bcbd; }
@@ -36,7 +37,7 @@ body[data-state="still"] #say { margin-top: 42svh; font-size: clamp(44px, 7vw, 1
 #face canvas { width: 100%; height: 100%; border-radius: 50%; background: #d9cfcf; display: block; }
 #face svg { position: absolute; inset: -4%; width: 108%; height: 108%; transform: rotate(-90deg); fill: none; stroke: #d4c8c9; stroke-width: 1.6; }
 #ring { stroke: var(--grey); stroke-dasharray: 0 1; stroke-linecap: round; stroke-width: 2.4; transition: stroke-dasharray 0.5s linear; }
-body[data-state="live"] #face, body[data-state="lost"] #face { transform: translate(calc(50vw - 50% - var(--pad) + var(--d) * 0.3), calc(67svh - 50% - var(--pad) + var(--d) * 0.3)) scale(0.4); }
+body[data-state="live"] #face, body[data-state="lost"] #face { transform: translate(calc(50vw - 50% - var(--pad) - var(--d) * 0.2), calc(67svh - 50% - var(--pad) - var(--d) * 0.2)) scale(0.4); }
 body[data-state="live"] #ring { stroke: var(--blood); }
 #video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
@@ -56,7 +57,7 @@ body.drop #hero { box-shadow: inset 0 0 0 10px var(--blood); }
 #band { --at: 100%; position: relative; grid-column: 1 / -1; overflow: hidden; background: #b47864; }
 #skin { display: block; width: 100%; height: 100%; }
 #edge { position: absolute; inset: 0 auto 0 var(--at); width: 6px; margin-left: -3px; background: #fff; }
-#edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 76'%3E%3Cpath d='M30 26 18 38l12 12M46 26l12 12-12 12' fill='none' stroke='%23a00c1c' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+#edge svg { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: #fff; fill: none; stroke: var(--blood); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 #wipe { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; appearance: none; -webkit-appearance: none; touch-action: pan-y; }
 #wipe::-webkit-slider-runnable-track { height: 100%; }
 #wipe::-webkit-slider-thumb { -webkit-appearance: none; width: 88px; height: 100svh; }

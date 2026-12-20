@@ -53,6 +53,7 @@ The window shows your heart rate, the pulse wave, the frame rate and a quality s
 | Read a video file | `pulse.py video.mp4` |
 | Check the math on simulated pulses | `pulse.py --selftest` |
 | Check that Python and the website agree (needs [Node](https://nodejs.org)) | `tests/parity.py` |
+| Check that the website's own flashes are slow and don't disturb the reading | `node tests/flush.mjs` (without `.venv/bin/python`) |
 | Repeat the comparison with a finger sensor | `tests/benchmark.py` (its header explains the download) |
 
 To run the website on your computer, serve the `web` folder: `python3 -m http.server -d web`, then open `localhost:8000`.
@@ -98,7 +99,7 @@ The [build log](BUILD_LOG.md) covers how it was made and what went wrong, includ
 
 **Built here:** the skin patches, the signal processing, the heart-rate and quality estimates, the background check, the website, the JavaScript that runs the face network, and the tests.
 
-**Built on:** the POS method from Wang et al., *Algorithmic Principles of Remote PPG* (2017); Google's [BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) face network (`face.tflite`, and `web/face.bin` with the same weights; [Apache 2.0](web/licenses.txt)); [OpenCV](https://opencv.org) and [NumPy](https://numpy.org); the [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) typeface ([SIL Open Font License](web/licenses.txt)).
+**Built on:** the POS method from Wang et al., *Algorithmic Principles of Remote PPG* (2017); Google's [BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) face network (`face.tflite`, and `web/face.bin` with the same weights; [Apache 2.0](web/licenses.txt)); [OpenCV](https://opencv.org) and [NumPy](https://numpy.org); the [Nunito](https://github.com/googlefonts/nunito) and [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) typefaces ([SIL Open Font License](web/licenses.txt)).
 
 **Tested with:** [MCD-rPPG](https://huggingface.co/datasets/kyegorov/mcd_rppg) by Egorov et al. (CC BY 4.0). No video or picture from it is in this repository.
 

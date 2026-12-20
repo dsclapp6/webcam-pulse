@@ -1,111 +1,112 @@
-import { Reader, RATE, WINDOW, START, MIN_FPS, pos, resample, spectrum, patches, patchColor, simulate } from "./pulse.js";
+import { Reader, RATE, WINDOW, START, pos, resample, patches, patchColor, simulate } from "./pulse.js";
+import { beat, flushEvery, paint, RISE } from "./flush.js";
 
 const $ = (id) => document.getElementById(id);
-const video = $("video"), view = $("view"), draw = view.getContext("2d");
-const work = document.createElement("canvas"), pixels = work.getContext("2d", { willReadFrequently: true });
-const small = document.createElement("canvas"), input = small.getContext("2d", { willReadFrequently: true });
+const video = $("video"), number = $("number");
+const view = $("view").getContext("2d"), band = $("skin").getContext("2d");
+const canvas = () => document.createElement("canvas");
+const work = canvas(), pixels = work.getContext("2d", { willReadFrequently: true });
+const small = canvas(), input = small.getContext("2d", { willReadFrequently: true });
 small.width = small.height = 128;
-const css = getComputedStyle(document.documentElement);
-const INK = css.getPropertyValue("--ink"), MUTE = css.getPropertyValue("--mute"), LINE = css.getPropertyValue("--line"), ACCENT = css.getPropertyValue("--accent");
-const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-let mode = "sim";            // "sim", "camera", "file" or "done"
+const SAMPLE = 72;           // the page's own pulse, before anyone's is read
+const SWEEP = WINDOW * RATE; // columns of skin color across the page
+
+let mode = "sample";         // "sample", "camera", "file" or "done"
+let state = "sample";        // what the page shows: "sample", "still", "live", "lost", "result" or "message"
 let run = 0;                 // goes up whenever the source changes, so old callbacks know to stop
-let reader = new Reader(), reading = { state: "starting", quality: 0 }, nextRead = 0, nextDraw = 0;
+let reader = new Reader(), reading = { state: "starting" }, nextRead = 0, now = 0;
 let good = [], lastGood = null; // readings shown in this run, and the newest one
-let face = null;             // { points, seen, moved } once found
-let stream = null, wakeLock = null, fileUrl = null, now = 0;
+let face = null;             // { points, size, seen, moved } once found
+let crop = null;             // the square of the picture shown in the circle
+let stream = null, wakeLock = null, fileUrl = null;
 
-const shown = () => reading.state === "fair" || reading.state === "strong";
+// ---- what the page says ----
 
-// ---- readings ----
+const spoken = { text: "", at: 0 };
 
-function say(id, text) {
-  if ($(id).textContent !== text) $(id).textContent = text; // screen readers repeat a status whenever it is written
-}
-
-function setNumber(value, current) {
-  say("number", value === null ? "--" : String(value));
-  $("number").classList.toggle("none", !current);
+/** Puts the page in one state, with one number or one short sentence. */
+function show(next, text, rate = null) {
+  if (state !== next) document.body.dataset.state = state = next;
+  if ($("say").textContent !== text) $("say").textContent = text;
+  if (rate !== null && number.textContent !== String(rate)) {
+    number.textContent = rate;
+    number.classList.toggle("three", rate > 99);
+  }
+  const words = rate !== null && next !== "lost" ? `${rate} beats a minute, ${text.replace("\u00b1", "give or take").replace(" beats a minute", "")}` : text;
+  const t = performance.now();
+  if (words !== spoken.text && (next !== "live" || t - spoken.at > 10000)) $("spoken").textContent = Object.assign(spoken, { text: words, at: t }).text;
 }
 
 function report() {
-  const level = { slow: 1, weak: 1, wall: 1, fair: 2, strong: 3 }[reading.state] ?? 0;
-  $("bars").dataset.level = mode === "sim" || face ? level : 0;
-  if (shown()) return setNumber(reading.rate, true), sayTrust();
-  const left = Math.max(1, Math.ceil(START - reader.seconds)), age = lastGood ? now - lastGood.t : Infinity;
-  setNumber(age < 10 && reading.state !== "slow" ? lastGood.rate : null, false);
-  if (mode !== "sim" && !face) {
-    say("status", "No face in view");
-    say("hint", "Look straight at the camera, with your whole face in the picture and light from in front.");
-  } else if (reading.state === "starting") {
-    say("status", "Hold still");
-    say("hint", `First reading in ${left} second${left > 1 ? "s" : ""}. ${mode === "sim" ? "" : advice()}`);
-  } else if (reading.state === "slow") {
-    say("status", "No reading: too few pictures a second");
-    say("hint", tooSlow());
-  } else if (reading.state === "wall") {
-    say("status", "No reading: the background has the same rhythm");
-    say("hint", "So it comes from flickering light or video compression, not from your skin. Try daylight, or an original video file.");
-  } else {
-    say("status", age < 10 ? "Lost the pulse. The gray number is the last good reading." : "No reading: the pulse is too faint to trust");
-    say("hint", advice());
-  }
+  // The range held for 99 of 100 strong readings and 95 of 100 fair ones, against a finger sensor.
+  if (isGood()) return show("live", `\u00b1 ${reading.state === "strong" ? 2 : 3} beats a minute`, reading.rate);
+  const recent = face && lastGood && reading.state !== "slow" && now - lastGood.t < 5;
+  show(recent ? "lost" : "still", advice(), recent ? lastGood.rate : null);
 }
 
-function sayTrust() {
-  say("status", reading.state === "strong" ? "Strong signal" : "Fair signal");
-  say("hint", mode === "sim" ? `The heart was set to ${$("rate").value}, and the code had to find it.`
-    : reading.state === "strong" ? "In tests, 99 of 100 readings this clear were within 5 bpm." : "In tests, 96 of 100 readings like this were within 5 bpm. More light helps.");
-}
+const isGood = () => reading.state === "fair" || reading.state === "strong";
 
-function tooSlow() {
-  return `It got only ${Math.floor(reader.slowest)} a second and needs at least ${MIN_FPS}, or a fast pulse looks like a slower one. `
-    + (mode === "camera" ? "More light usually helps, and so does closing other programs." : "The video may have too few, or this device may be too busy.");
-}
-
-/** The most likely reason for a faint pulse, from what the camera sees. */
+/** One short instruction: the likeliest reason there is no reading. */
 function advice() {
-  const recent = reader.samples.slice(-30);
-  if (!face || recent.length < 2) return "";
-  const mean = [0, 1, 2].map((c) => recent.reduce((a, s) => a + s.skin[c], 0) / recent.length);
-  const rate = reader.samples.length / reader.seconds;
-  if (face.size < 28) return "You look far away. Move closer to the camera.";
-  if (Math.max(...mean) < 80) return "Your face is dark. Turn toward a window or a lamp.";
-  if (Math.max(...mean) > 248) return "Your face is too bright for the camera. Move out of direct light.";
-  if (face.moved > 0.12) return "Your head is moving. Lean back, or rest your phone against something.";
-  if (mode === "camera" && rate < 15) return `The camera is only giving ${Math.round(rate)} frames a second. More light usually helps, and so does closing other programs.`;
-  return "Face the light, keep your head still and don't talk.";
+  const camera = mode === "camera", recent = reader.samples.slice(-30);
+  if (!face) return camera ? "Face the camera." : "Looking for a face.";
+  if (reading.state === "slow") return camera ? "Add light to speed up the camera." : video.playbackRate < 0.95 ? "Close other apps." : "Waiting for more frames.";
+  if (recent.length > 1) {
+    const bright = Math.max(...[0, 1, 2].map((c) => recent.reduce((a, s) => a + s.skin[c], 0) / recent.length));
+    if (camera && face.size < 28) return "Move closer.";
+    if (camera && bright < 80) return "Find more light.";
+    if (camera && bright > 248) return "Move out of direct light.";
+  }
+  if (!camera) return reading.state === "starting" ? "Reading the video." : "Looking for a clear pulse.";
+  return reading.state === "wall" ? "Try daylight." : "Hold still.";
 }
+
+/** End of a camera session or clip: the middle of all readings shown, or what to film instead. */
+function finish(note = "") {
+  const all = [...good].sort((a, b) => a - b), kept = reader, seen = Boolean(face), last = reading.state, file = mode === "file", behind = file && video.playbackRate < 0.95;
+  reset("done");
+  if (all.length) {
+    reader = kept; // keeps the visitor's own skin in the band below
+    return show("result", "\u00b1 5 beats a minute", all[all.length >> 1]); // held for 64 of 70 whole clips
+  }
+  show("message", note || (!seen ? "Film one face, close up."
+    : last === "starting" ? (file ? "Film for at least 15 seconds." : "Give it 15 seconds.")
+    : last === "slow" && behind ? "Close other apps and try again."
+    : last === "slow" ? "Film at 15 frames a second or more."
+    : last === "wall" ? "Film in daylight, and use the original file."
+    : "Film a still face in good light."));
+}
+
+// ---- readings ----
 
 function addSample(t, skin, walls) {
   now = t;
   reader.add(t, skin, walls);
   if (t >= nextRead || nextRead - t > 2) takeReading(t); // one reading a second, as in the tests
-  if (t >= nextDraw || nextDraw - t > 1) {
-    nextDraw = t + 0.12;
-    drawSignals();
-  }
 }
 
 function takeReading(t) {
   nextRead = t + 1;
   reading = reader.read();
-  if (shown()) {
+  if (isGood()) {
     lastGood = { rate: reading.rate, t };
     good.push(reading.rate);
+    if (mode === "camera") lockBeat();
   }
   report();
 }
 
 function reset(newMode) {
+  const focused = document.activeElement?.closest("#actions");
   run++;
   mode = newMode;
   reader = new Reader();
-  reading = { state: "starting", quality: 0 };
+  reading = { state: "starting" };
   good = [];
-  lastGood = face = null;
-  nextRead = nextDraw = now = 0;
+  lastGood = face = crop = null;
+  nextRead = now = drift = 0;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   wakeLock?.release().catch(() => {});
@@ -115,181 +116,173 @@ function reset(newMode) {
   video.srcObject = null;
   if (fileUrl) URL.revokeObjectURL(fileUrl);
   fileUrl = null;
-  $("sim").hidden = mode !== "sim";
-  $("camera").hidden = $("pick").hidden = mode === "camera" || mode === "file";
-  $("stop").hidden = mode === "sim";
-  $("stop").textContent = mode === "done" ? "Back to the simulation" : "Stop";
-  view.setAttribute("aria-label", mode === "sim" ? "Drawing of a face with the three skin patches the reader uses: forehead and both cheeks" : "Your video, with the three skin patches being read");
+  const running = mode === "camera" || mode === "file";
+  $("camera").hidden = $("pick").hidden = running;
+  $("stop").hidden = !running;
+  $("face").hidden = true;
+  if (focused) $(running ? "stop" : "camera").focus();
   return run;
 }
 
-/** End of a camera session or clip: sum up what was shown. */
-function finish(note = "") {
-  const readings = [...good].sort((a, b) => a - b);
-  const enough = reader.seconds >= START || reading.state !== "starting";
-  const seen = Boolean(face), slow = reading.state === "slow" && tooSlow();
-  reset("done");
-  $("bars").dataset.level = 0;
-  if (readings.length) {
-    setNumber(readings[readings.length >> 1], true);
-    say("status", "Middle of all your readings");
-    say("hint", `${readings.length} reading${readings.length > 1 ? "s" : ""}, from ${readings[0]} to ${readings.at(-1)} beats per minute.`);
-  } else {
-    setNumber(null, false);
-    say("status", note || "No reading");
-    say("hint", note ? "" : !seen ? "No face was found. The face should look at the camera and fill a good part of the picture."
-      : slow ? slow
-      : !enough ? `It needs ${START} seconds of a still face in view.`
-      : "The pulse was too faint to trust. More light on the face and less movement help most. So does an original file instead of a shared copy.");
+// ---- the beat ----
+
+const flush = $("flush").getContext("2d"), cover = canvas().getContext("2d", { willReadFrequently: true });
+let phase = 0, drift = 0;    // beats since the start, and how far that is from the visitor's own heart
+let life = 1, lastFrame = 0, frameImage = null;
+
+/** The pulse wave, in beats: where the visitor's heart is now, from the newest 5 seconds that are complete. */
+function lockBeat() {
+  const s = reader.samples, wave = pos(resample(s.map((v) => v.t), s.map((v) => v.skin)));
+  const end = wave.length - Math.floor(1.6 * RATE), w = (2 * Math.PI * reading.rate) / 60;
+  let re = 0, im = 0;
+  for (let i = end - 5 * RATE; i < end; i++) { // more blood is darker skin, so flip
+    const t = s[0].t + i / RATE;
+    re -= wave[i] * Math.cos(w * t);
+    im += wave[i] * Math.sin(w * t);
   }
+  const heart = (w * (performance.now() / 1000 + RISE) + Math.atan2(im, re)) / (2 * Math.PI);
+  drift = heart - phase - Math.round(heart - phase);
 }
 
-// ---- drawings ----
-
-function fit(canvas) {
-  const scale = Math.min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  const c = canvas.getContext("2d");
-  c.setTransform(scale, 0, 0, scale, 0, 0);
-  c.clearRect(0, 0, w, h);
-  return [c, canvas.clientWidth, canvas.clientHeight];
+function animate(ms) {
+  requestAnimationFrame(animate);
+  const t = ms / 1000, dt = Math.min(0.1, t - lastFrame), alive = state === "sample" || state === "live" || state === "result";
+  lastFrame = t;
+  if (mode === "sample" || mode === "done") feedSample(t);
+  const rate = state === "sample" ? SAMPLE : Number(number.textContent);
+  if (state === "sample") phase = (SAMPLE / 60) * (t + RISE) - 0.25; // in step with simulate()
+  else {
+    const nudge = drift * Math.min(1, dt * 2);
+    phase += (rate / 60) * dt + nudge;
+    drift -= nudge;
+  }
+  // With the camera on, the page changes color slowly: a sudden change of light on the face would disturb the reading.
+  life += ((alive ? 1 : 0) - life) * (still.matches ? 1 : 1 - Math.exp(-dt / (mode === "camera" ? 1.2 : 0.25)));
+  const period = 60 / rate, age = still.matches ? 0.2 : (phase - Math.floor(phase)) * period;
+  const swell = alive ? beat(age, period) : 0, weight = Math.round(760 + 240 * swell), scale = 1 + 0.04 * swell;
+  number.style.fontWeight = weight;
+  number.style.transform = `scale(${scale})`;
+  if (scrollY < innerHeight) paintFlush(period, age, weight, scale);
+  drawBand(t);
 }
 
-function drawSignals() {
-  const ready = reader.seconds > 2;
-  const rgb = ready ? resample(reader.samples.map((s) => s.t), reader.samples.map((s) => s.skin)) : [];
+function paintFlush(period, age, weight, scale) {
+  const h = 60, w = Math.round(Math.min(144, Math.max(26, (h * innerWidth) / innerHeight)));
+  if (frameImage?.width !== w) {
+    flush.canvas.width = cover.canvas.width = w;
+    flush.canvas.height = cover.canvas.height = h;
+    frameImage = flush.createImageData(w, h);
+  }
+  const every = flushEvery(60 / period), box = number.getBoundingClientRect(), shown = box.width > 0, steady = mode === "camera";
+  const x = shown ? (box.left + box.width / 2) / innerWidth : 0.5, y = shown ? (box.top + box.height / 2) / innerHeight : 0.5;
+  let mask = null;
+  if (steady && shown) { // where the number hides the page
+    cover.clearRect(0, 0, w, h);
+    const size = (parseFloat(getComputedStyle(number).fontSize) * scale * h) / innerHeight;
+    cover.font = `${weight} ${size}px Nunito`;
+    cover.letterSpacing = `${-0.04 * size}px`;
+    cover.textAlign = "center";
+    cover.fillText(number.textContent, x * w, y * h + 0.355 * size);
+    mask = cover.getImageData(0, 0, w, h).data;
+  }
+  const since = still.matches ? age : age + (((Math.floor(phase) % every) + every) % every) * period;
+  paint(frameImage.data, w, h, { x, y, aspect: innerWidth / innerHeight, age: since, period: period * every, life, steady, mask });
+  flush.putImageData(frameImage, 0, 0);
+}
+
+// ---- fifteen seconds of skin across the page ----
+
+const plain = canvas().getContext("2d"), strong = canvas().getContext("2d"), wipe = $("wipe");
+plain.canvas.width = strong.canvas.width = SWEEP;
+plain.canvas.height = strong.canvas.height = 3; // only the middle row is stretched, so its edges don't blend into nothing
+const sample = new Reader(), column = (i) => ((i % SWEEP) + SWEEP) % SWEEP;
+let nextBand = 0;
+
+function feedSample(t) {
+  const last = sample.samples.at(-1)?.t ?? t - WINDOW;
+  for (let s = Math.max(last, t - WINDOW) + 1 / RATE; s <= t; s += 1 / RATE) sample.add(s, simulate(s, SAMPLE));
+}
+
+/** New color overwrites old in place, like a hospital monitor. Scrolling would make the whole band flicker. */
+function drawBand(t) {
+  if (t < nextBand || scrollY < 10) return;
+  nextBand = t + (still.matches ? 1 : 0.1);
+  const own = mode === "camera" || mode === "file" || reader.samples.length > 2 * RATE, from = own ? reader : sample;
+  const width = $("skin").clientWidth, height = $("skin").clientHeight;
+  if (band.canvas.width !== width || band.canvas.height !== height) { band.canvas.width = width; band.canvas.height = height; }
+  if (from.seconds < 2) return band.clearRect(0, 0, width, height);
+  const rgb = resample(from.samples.map((s) => s.t), from.samples.map((s) => s.skin)), n = rgb.length, l = Math.floor(1.6 * RATE);
   // The wave's ends are sums of fewer overlapping pieces, so divide by how many there were. More blood is darker skin: flip.
-  const l = Math.floor(1.6 * RATE), n = rgb.length;
-  let wave = ready ? Array.from(pos(rgb), (v, i) => -v / Math.min(i + 1, n - i, l, n - l + 1)) : [];
+  let wave = Array.from(pos(rgb), (v, i) => -v / Math.min(i + 1, n - i, l, n - l + 1));
   for (let pass = 0; pass < 2; pass++) { // smooth the drawing only; the reading uses the raw wave
     wave = wave.map((_, i) => { const part = wave.slice(Math.max(0, i - 2), i + 3); return part.reduce((a, b) => a + b) / part.length; });
   }
-  const size = wave.map(Math.abs).sort((a, b) => a - b)[Math.floor(n * 0.96)] || 1; // ignores a few spikes
-  const unit = wave.map((v) => Math.max(-1.1, Math.min(1.1, v / size)));
-
-  const [strip, w, sh] = fit($("strip")), [boost, , bh] = fit($("boost")), step = w / (WINDOW * RATE);
-  const mean = [0, 1, 2].map((c) => rgb.reduce((a, v) => a + v[c], 0) / (n || 1));
-  strip.fillStyle = boost.fillStyle = "#f6f8fa";
-  strip.fillRect(0, 0, w, sh);
-  boost.fillRect(0, 0, w, bh);
+  const size = wave.map(Math.abs).sort((a, b) => a - b)[Math.floor(n * 0.88)] || 1; // ignores spikes
+  const beating = !own || isGood() || state === "result"; // only magnify a heartbeat that was really found
+  const mean = [0, 1, 2].map((c) => rgb.reduce((a, v) => a + v[c], 0) / n), first = Math.round(from.samples[0].t * RATE);
+  for (const c of [plain, strong]) { c.fillStyle = `rgb(${mean})`; c.fillRect(0, 0, SWEEP, 3); }
   rgb.forEach((v, i) => {
-    const x = w - (n - i) * step;
-    strip.fillStyle = `rgb(${v.join()})`;
-    strip.fillRect(x, 0, step + 1, sh);
-    const beat = shown() ? unit[i] : 0; // only exaggerate a heartbeat that was really found
-    boost.fillStyle = `rgb(${mean.map((m, c) => m * (1 - beat * [0.03, 0.2, 0.1][c])).join()})`;
-    boost.fillRect(x, 0, step + 1, bh);
+    const x = column(first + i), blood = beating ? Math.max(0, Math.min(1, wave[i] / size)) : 0;
+    plain.fillStyle = `rgb(${v})`;
+    strong.fillStyle = `rgb(${v.map((color, c) => color * (1 + blood * [0.05, -0.62, -0.5][c]))})`;
+    plain.fillRect(x, 0, 1, 3);
+    strong.fillRect(x, 0, 1, 3);
   });
-
-  const [c, ww, wh] = fit($("wave"));
-  c.lineWidth = 3;
-  c.lineJoin = "round";
-  c.strokeStyle = shown() ? ACCENT : LINE;
-  c.beginPath();
-  unit.forEach((v, i) => c.lineTo(ww - (n - i) * step, wh / 2 - v * (wh / 2 - 8)));
-  c.stroke();
-  drawRhythms();
+  const at = 44 + (wipe.value / 100) * (width - 88);
+  band.imageSmoothingEnabled = true;
+  band.drawImage(plain.canvas, 0, 1, SWEEP, 1, 0, 0, width, height);
+  band.save();
+  band.beginPath();
+  band.rect(at, 0, width, height);
+  band.clip();
+  band.drawImage(strong.canvas, 0, 1, SWEEP, 1, 0, 0, width, height);
+  band.restore();
+  if (state === "result") return;
+  band.fillStyle = "rgb(255 255 255 / 0.75)"; // where the newest color lands
+  band.fillRect((column(first + n) / SWEEP) * width, 0, 3, height);
 }
 
-function drawRhythms() {
-  const [c, w, h] = fit($("spectrum")), base = h - 28, x = (rate) => ((rate - 42) / (240 - 42)) * w;
-  c.font = "16px Atkinson, system-ui, sans-serif";
-  c.strokeStyle = LINE;
-  c.fillStyle = MUTE;
-  c.beginPath(); c.moveTo(0, base); c.lineTo(w, base); c.stroke();
-  for (const tick of [60, 100, 150, 200]) {
-    c.textAlign = "center";
-    c.fillText(tick, x(tick), h - 8);
-  }
-  if (!reading.power) return;
-  const top = Math.max(...reading.power);
-  c.strokeStyle = shown() ? ACCENT : MUTE;
-  c.lineWidth = 2.5;
-  c.lineJoin = "round";
-  c.beginPath();
-  reading.power.forEach((p, i) => c.lineTo(x(reading.rates[i]), base - 2 - (p / top) * (base - 36)));
-  c.stroke();
-  if (!shown()) return;
-  c.fillStyle = INK;
-  c.font = "700 18px Atkinson, system-ui, sans-serif";
-  const right = x(reading.rate) < w * 0.7;
-  c.textAlign = right ? "left" : "right";
-  c.fillText(`${reading.rate} bpm`, x(reading.rate) + (right ? 12 : -12), 44);
+function moveWipe(value) {
+  if (value !== undefined) wipe.value = value;
+  $("band").style.setProperty("--at", `${44 + (wipe.value / 100) * ($("band").clientWidth - 88)}px`);
+  nextBand = 0;
 }
 
-function outline(points, strength = 0) {
-  const { skin, walls } = patches(points);
-  const path = ({ x, y, a, b, across, down }) => {
-    draw.beginPath();
-    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) draw.lineTo(x + i * a * across[0] + j * b * down[0], y + i * a * across[1] + j * b * down[1]);
-    draw.closePath();
+let touched = false;
+wipe.oninput = () => { touched = true; moveWipe(); };
+new IntersectionObserver(([entry], watch) => { // slides open once, to show what dragging does
+  if (!entry.isIntersecting || touched) return;
+  watch.disconnect();
+  const begin = performance.now();
+  const slide = (ms) => {
+    if (touched) return;
+    const x = still.matches ? 1 : Math.min(1, Math.max(0, (ms - begin) / 1800));
+    moveWipe(100 - 64 * (1 - (1 - x) ** 3));
+    if (x < 1) requestAnimationFrame(slide);
   };
-  const thin = Math.max(2, view.width / 280);
-  for (const patch of skin) {
-    path(patch);
-    if (strength) { draw.fillStyle = `rgb(207 34 46 / ${strength})`; draw.fill(); }
-    draw.lineWidth = thin * 2; draw.strokeStyle = "#fff"; draw.stroke();
-    draw.lineWidth = thin; draw.strokeStyle = ACCENT; draw.stroke();
+  requestAnimationFrame(slide);
+}, { threshold: 0.5 }).observe($("band"));
+
+// ---- the visitor's face ----
+
+/** Draws the face in its circle, with the skin patches being read. */
+function drawFace() {
+  const least = Math.min(work.width, work.height), side = face ? Math.min(least, face.size * 4.6) : least;
+  const [cx, cy] = face ? face.points[2] : [work.width / 2, work.height / 2];
+  const aim = [Math.max(0, Math.min(work.width - side, cx - side / 2)), Math.max(0, Math.min(work.height - side, cy - side / 2)), side];
+  crop = crop && !still.matches ? crop.map((v, i) => v + (aim[i] - v) * 0.12) : aim;
+  const k = 480 / crop[2], flip = mode === "camera" ? -1 : 1; // mirror the camera
+  view.setTransform(flip * k, 0, 0, k, flip < 0 ? 480 + crop[0] * k : -crop[0] * k, -crop[1] * k);
+  view.drawImage(work, 0, 0);
+  $("ring").style.strokeDasharray = `${Math.min(1, reader.seconds / START)} 2`;
+  if (!face) return;
+  for (const { x, y, a, b, across, down } of patches(face.points).skin) {
+    view.beginPath();
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) view.lineTo(x + i * a * across[0] + j * b * down[0], y + i * a * across[1] + j * b * down[1]);
+    view.closePath();
+    view.lineWidth = 7 / k; view.strokeStyle = "#fff"; view.stroke();
+    view.lineWidth = 3.5 / k; view.strokeStyle = "#a00c1c"; view.stroke();
   }
-  if (mode === "sim") return;
-  draw.setLineDash([thin * 3, thin * 2]); // where the background is checked
-  for (const patch of walls) {
-    path(patch);
-    draw.lineWidth = thin * 2; draw.strokeStyle = "rgb(255 255 255 / 0.7)"; draw.stroke();
-    draw.lineWidth = thin / 2; draw.strokeStyle = INK; draw.stroke();
-  }
-  draw.setLineDash([]);
-}
-
-// ---- simulation, shown before any camera ----
-
-const MODEL = [[268, 208], [372, 208], [320, 262], [320, 318], [0, 0], [0, 0]];
-
-function drawModel(beat) {
-  view.width = 640; view.height = 480;
-  draw.fillStyle = "#f6f8fa";
-  draw.fillRect(0, 0, 640, 480);
-  draw.strokeStyle = MUTE;
-  draw.lineWidth = 4;
-  draw.lineCap = "round";
-  draw.fillStyle = "#fff";
-  draw.beginPath(); draw.moveTo(282, 390); draw.lineTo(282, 440); draw.bezierCurveTo(230, 462, 190, 462, 170, 484);
-  draw.lineTo(470, 484); draw.bezierCurveTo(450, 462, 410, 462, 358, 440); draw.lineTo(358, 390); draw.fill(); draw.stroke();
-  draw.beginPath(); draw.ellipse(320, 230, 122, 172, 0, 0, 2 * Math.PI); draw.fill(); draw.stroke();
-  draw.beginPath();
-  for (const x of [268, 372]) { draw.moveTo(x - 17, 208); draw.quadraticCurveTo(x, 218, x + 17, 208); }
-  draw.moveTo(320, 226); draw.quadraticCurveTo(312, 262, 324, 266);
-  draw.moveTo(292, 318); draw.quadraticCurveTo(320, 328, 348, 318);
-  draw.stroke();
-  outline(MODEL, 0.14 + 0.2 * beat);
-}
-
-function startSim() {
-  const id = reset("sim"), phase = 1;
-  $("source").textContent = "Simulated face";
-  const fill = (t) => { // enough history for an instant reading
-    reader = new Reader();
-    for (let i = -WINDOW * RATE; i < 0; i++) reader.add(t + i / RATE, simulate(t + i / RATE, Number($("rate").value), phase));
-    takeReading(now = t);
-    drawSignals();
-  };
-  let last = performance.now() / 1000;
-  const tick = () => {
-    if (id !== run) return;
-    const t = performance.now() / 1000, rate = Number($("rate").value);
-    if (t - last > 0.5) fill(t), last = t;
-    else if (t - last >= 1 / RATE) {
-      for (let s = last + 1 / RATE; s < t - 0.5 / RATE; s += 1 / RATE) reader.add(s, simulate(s, rate, phase)); // a slow screen skips some
-      addSample(t, simulate(t, rate, phase), []);
-      drawModel(0.5 + 0.5 * Math.sin(2 * Math.PI * (rate / 60) * t + phase));
-      last = t;
-    }
-    requestAnimationFrame(tick);
-  };
-  $("rate").oninput = () => { $("rate-out").textContent = $("rate").value; fill(performance.now() / 1000); };
-  fill(last);
-  drawModel(0.6);
-  if (!stillness.matches) requestAnimationFrame(tick);
 }
 
 // ---- camera and video files ----
@@ -301,10 +294,10 @@ function faceFinder() {
   return worker ??= new Promise((resolve, reject) => {
     const w = new Worker(new URL("face-worker.js", import.meta.url), { type: "module" });
     const fail = (message) => { worker = undefined; busy = false; reject(new Error(message)); };
-    w.onerror = () => fail("The face finder didn't start. Reload the page, or try an up-to-date browser.");
+    w.onerror = () => fail("Open this page in an up-to-date browser.");
     w.onmessage = ({ data }) => {
       if (data.ready) return resolve(w);
-      if (data.error) return fail(`${data.error} Check your connection and try again.`);
+      if (data.error) return fail("Check your connection and try again.");
       busy = false;
       if (data.id === run && asked) found(data);
     };
@@ -335,7 +328,7 @@ function found({ score, points }) {
     if (face && asked.t - face.seen > 1) { // face gone: those patches are wall now. A late answer alone doesn't count
       face = null;
       reader = new Reader();
-      reading = { state: "starting", quality: 0 };
+      reading = { state: "starting" };
     }
     return;
   }
@@ -362,12 +355,8 @@ function onFrame(w, t) {
     now = t;
     report();
   }
-  draw.setTransform(mode === "camera" ? -1 : 1, 0, 0, 1, mode === "camera" ? view.width : 0, 0); // mirror the camera
-  draw.drawImage(work, 0, 0);
-  if (face) outline(face.points);
+  drawFace();
 }
-
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Calls onFrame for every new picture, with the time it was taken rather than the time it arrived. */
 function follow(w, id) {
@@ -379,7 +368,6 @@ function follow(w, id) {
     const t = isFile ? meta?.mediaTime ?? video.currentTime : useCapture ? (meta.captureTime ?? arrived) / 1000 : arrived / 1000;
     if (t !== lastTime && video.videoWidth) onFrame(w, (lastTime = t));
     if (isFile) {
-      $("source").textContent = `${clock(t)} of ${clock(video.duration || 0)}`;
       // A file loses nothing by playing slower, so slow down when this device skips pictures.
       if (lastCount && meta) video.playbackRate = Math.min(1, Math.max(0.25, video.playbackRate * (meta.presentedFrames - lastCount > 1 ? 0.9 : 1.005)));
       lastCount = meta?.presentedFrames;
@@ -392,11 +380,7 @@ function follow(w, id) {
 
 async function startVideo(newMode, attach) {
   const id = reset(newMode);
-  drawSignals(); // clears the charts of whatever ran before
-  setNumber(null, false);
-  $("bars").dataset.level = 0;
-  say("status", newMode === "camera" ? "Waiting for your camera" : "Opening the video");
-  say("hint", newMode === "camera" ? "Your browser will ask for permission." : "");
+  show("still", newMode === "camera" ? "Allow your camera." : "Opening the video.");
   try {
     const finder = faceFinder();
     finder.catch(() => {}); // reported below, unless the camera fails first
@@ -405,11 +389,11 @@ async function startVideo(newMode, attach) {
     const w = await finder;
     await video.play();
     if (id !== run) return;
-    if (!video.videoWidth) throw new Error("This file has no picture in it.");
+    if (!video.videoWidth) throw new Error("Choose a file with a picture in it.");
     const scale = Math.min(1, (newMode === "camera" ? 640 : 960) / Math.max(video.videoWidth, video.videoHeight));
-    work.width = view.width = Math.round(video.videoWidth * scale);
-    work.height = view.height = Math.round(video.videoHeight * scale);
-    $("source").textContent = newMode === "camera" ? "Your camera" : "Your video";
+    work.width = Math.round(video.videoWidth * scale);
+    work.height = Math.round(video.videoHeight * scale);
+    $("face").hidden = false;
     report();
     follow(w, id);
   } catch (error) {
@@ -420,23 +404,23 @@ async function startVideo(newMode, attach) {
 function explain(error, source) {
   const name = error.name;
   if (source === "camera") {
-    if (name === "NotAllowedError") return "The camera is blocked. Allow it in your browser's address bar, or open a face video instead.";
-    if (name === "NotFoundError" || name === "OverconstrainedError") return "No camera found. You can open a face video instead.";
-    if (name === "NotReadableError") return "Another app is using the camera. Close it and try again.";
+    if (name === "NotAllowedError") return "Allow the camera in your browser.";
+    if (name === "NotFoundError" || name === "OverconstrainedError") return "Connect a camera, or open a video.";
+    if (name === "NotReadableError") return "Close the other app using your camera.";
   }
-  if (name === "NotSupportedError" || name === "AbortError") return "This browser can't play that file. An MP4 or MOV straight from a phone usually works.";
-  return error.message || "Something went wrong. Reload the page and try again.";
+  if (name === "NotSupportedError" || name === "AbortError") return "Try an MP4 or MOV file.";
+  return error.name === "Error" && error.message || "Reload the page and try again.";
 }
 
 function startCamera() {
   return startVideo("camera", async (id) => {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser doesn't give pages a camera. You can open a face video instead.");
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Open a video instead.");
     const opened = await navigator.mediaDevices.getUserMedia({
       audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
     });
     if (id !== run) return opened.getTracks().forEach((track) => track.stop()); // stopped while the question was open
     stream = opened;
-    stream.getVideoTracks()[0].onended = () => id === run && finish("The camera was disconnected.");
+    stream.getVideoTracks()[0].onended = () => id === run && finish("Reconnect your camera.");
     video.srcObject = stream;
     navigator.wakeLock?.request("screen").then((lock) => { if (id === run) wakeLock = lock; else lock.release(); }, () => {});
   });
@@ -453,11 +437,11 @@ function openFile(file) {
 }
 
 $("camera").onclick = startCamera;
-$("stop").onclick = () => (mode === "done" ? startSim() : finish());
+$("stop").onclick = () => finish();
 $("file").onchange = (event) => { openFile(event.target.files[0]); event.target.value = ""; };
 addEventListener("dragover", (event) => { event.preventDefault(); document.body.classList.add("drop"); });
 addEventListener("dragleave", (event) => { if (!event.relatedTarget) document.body.classList.remove("drop"); });
 addEventListener("drop", (event) => { event.preventDefault(); document.body.classList.remove("drop"); openFile(event.dataTransfer.files[0]); });
-addEventListener("resize", drawSignals);
-document.fonts.ready.then(drawRhythms);
-startSim();
+addEventListener("resize", () => moveWipe());
+moveWipe();
+requestAnimationFrame(animate);
