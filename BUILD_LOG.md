@@ -58,6 +58,27 @@ On 40 people kept out of all the tuning, the average error of the numbers shown 
 
 Whether the camera behind that first hand count was pausing, or the head was swaying, can't be known now.
 
+The same simulated signals, put through the old and new versions, show what the clock fix did. The true rates ran from 50 to 160 beats per minute.
+
+| What the camera did | Old: typical error | Old: more than 5 too low | New: worst error | New: gave a number |
+| --- | --- | --- | --- | --- |
+| Paused for half a second | 6 low | 56% | 1 | 75% |
+| Paused for 1 second | 11 low | 88% | 1 | 24% |
+| Paused for 2 seconds | 20 low | 97% | 1 | 18% |
+| Slowed from 30 to 15 frames a second | 25 low | 94% | 1 | 49% |
+
+The new version often has no number soon after a long pause, because it needs 10 fresh seconds first.
+
+The live camera code was also fed a simulated pulse of 90. After a 1 second pause the old version showed 76, after 2 seconds 72, and after the frame rate halved 73, all in green. The new one showed 90 each time.
+
+Two errors remain in simulation. A pulse with an extra bump as strong as the main beat can be read at double its rate. And when the heart rate is changing, the number trails behind, because it describes the last 15 seconds.
+
+### A self-check that passed broken code
+
+The first self-check tried one pulse, at 72, with perfect timing. When 16 faults were put into the program on purpose, it noticed 4. It now covers rates from 50 to 180, pauses, frame rate changes, flickering light and signals with no pulse. It also draws a face, makes short videos of it with a pulse in the skin, and runs the whole program on them.
+
+Of 18 deliberate faults in the new version, it catches 17. The one it misses is removing a smoothing step, which made no difference to these simulated signals.
+
 ### A heartbeat made by the video file
 
 Some test videos had a steady rhythm of about 149 beats a minute, on skin and wall alike. It came from the video compression, which stores a full picture every 12 frames and only changes in between. Each full picture shifts the colors slightly, and that looks like a pulse. So the program now also measures the background on both sides of the head. If the same rhythm is there, it isn't a heartbeat, and no number is shown.
@@ -76,7 +97,7 @@ The same steps run in the browser at [pulse.darioushclapp.com](https://pulse.dar
 
 It opens with a simulated face, so there is something to look at before anyone decides about their camera. The page stays white even in dark mode, because the screen helps light the face.
 
-A test feeds the same signals and pictures to the Python and JavaScript versions and checks that the answers match.
+A test feeds the same signals and pictures to the Python and JavaScript versions and checks that the answers match. Some of those signals have pauses and frame rate changes, because browsers drop frames often, and for those it checks that the heart rate is right too.
 
 ## What it taught
 

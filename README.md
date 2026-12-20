@@ -72,7 +72,7 @@ It gave at least one number in 72 of the 80 videos and for all 40 people. The mi
 
 - **Fast hearts are barely tested.** The true rates behind those numbers ran from 57 to 110 bpm. Above that there are only simulated pulses.
 
-- **Simulated pulses:** all 280, from 50 to 180 bpm with uneven frame times and flickering light, read within 1 bpm. Of 100 simulated signals with no pulse, 1 got a number.
+- **Simulated pulses:** all 280, from 50 to 180 bpm with pauses, frame rate changes and flickering light, read within 1 bpm. Of 100 simulated signals with no pulse, 1 got a number.
 - **Same answer in both versions:** on 60 test signals, 100 patches and 3 pictures, the website and `pulse.py` agree.
 - **Not tested:** skin tone. The signal is fainter on darker skin, so expect fewer readings there, and possibly worse ones.
 - **Not tested:** a live webcam next to a heart-rate monitor. The test videos are webcam recordings of people sitting still in one lab.

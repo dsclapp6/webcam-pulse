@@ -7,6 +7,7 @@
 """
 import argparse
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -255,6 +256,28 @@ def simulate(times, rate, rng, pulse=1.0, flicker=0.1, noise=0.15):
     return skin * light[:, None] + rng.normal(0, noise, (len(times), 3))
 
 
+def make_clip(path, rate, seconds, fps, rng):
+    """Writes a video of a drawn face with a pulse in its skin, under light that flickers 100 times a minute."""
+    face, skin = np.full((240, 320, 3), 90, np.uint8), np.zeros((240, 320), np.uint8)
+    def oval(center, axes, color, on=face): cv2.ellipse(on, center, axes, 0, 0, 360, color, -1, cv2.LINE_AA)
+    oval((160, 115), (62, 80), (40, 50, 60))  # hair
+    oval((160, 130), (52, 70), (100, 120, 180))
+    oval((160, 130), (52, 70), 1, skin)
+    for x in (138, 182):
+        oval((x, 120), (10, 5), (235, 235, 235))
+        oval((x, 120), (5, 5), (30, 30, 40))
+        cv2.line(face, (x - 12, 108), (x + 12, 108), (40, 50, 60), 3, cv2.LINE_AA)
+    cv2.line(face, (160, 122), (157, 145), (75, 92, 140), 3, cv2.LINE_AA)
+    oval((160, 148), (9, 4), (75, 92, 140))
+    oval((160, 168), (18, 5), (70, 70, 150))
+    out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"FFV1"), fps, (320, 240))
+    for t in np.arange(0, seconds, 1 / fps):
+        beat = 1 - np.sin(2 * np.pi * rate / 60 * t) * skin[..., None] * [.0010, .0025, .0007]  # blue, green, red
+        light = 1 + .02 * np.sin(2 * np.pi * 100 / 60 * t)
+        out.write(np.clip(face * beat * light + rng.normal(0, 1.5, face.shape), 0, 255).round().astype(np.uint8))
+    out.release()
+
+
 def selftest():
     rng = np.random.default_rng(0)
     even = np.arange(0, 16, 1 / 30)
@@ -284,11 +307,22 @@ def selftest():
     skin = simulate(even, 75, rng)
     assert read(even, skin, wall=skin)[0] == "wall", "a rhythm shared with the background must not be shown"
     reader = Reader()
-    for t in np.r_[even, even + 18]:
+    for t in np.r_[even, even[:150] + 18]:
         reader.add(t, [180, 120, 100])
-    assert reader.seconds < 16 and reader.times[0] == 18 + even[-1] - reader.seconds, "a long pause must restart the window"
+    assert reader.times[0] == 18, "a long pause must restart the window"
+    assert (spectrum(np.arange(90.0))[0][[0, -1]] == (42, 240)).all(), "the range of rates searched"
+    blue = np.full((9, 9, 3), (200, 0, 10), np.uint8)  # OpenCV's order is blue, green, red
+    assert (average(blue, np.array([1, 0]), np.array([0, 1]), (np.array([4, 4]), 2, 2)) == (10, 0, 200)).all(), "colors must come out red, green, blue"
+    with tempfile.TemporaryDirectory() as folder:  # the whole program, from video file to answer
+        clip = Path(folder) / "clip.avi"
+        for rate, fps in ((72, 24), (130, 30)):
+            make_clip(clip, rate, 14, fps, rng)
+            shown = run(str(clip), show=False)
+            assert shown and max(abs(r - rate) for r in shown) <= 3, (rate, fps, shown)
+        make_clip(clip, 72, 5, 30, rng)
+        assert not run(str(clip), show=False), "a 5 second clip is too short for a number"
     print(f"selftest ok: {len(errors)} simulated pulses from 50 to 180 bpm, largest error {max(errors):.0f} bpm; "
-          f"{false} of 100 signals with no pulse got a number")
+          f"{false} of 100 signals with no pulse got a number; drawn-face clips read right")
 
 
 if __name__ == "__main__":

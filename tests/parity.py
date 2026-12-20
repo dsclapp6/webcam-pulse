@@ -21,6 +21,12 @@ for i in range(60):  # uneven frame times, every kind of signal from strong to n
     skin = pulse.simulate(t, rng.uniform(45, 200), rng, pulse=rng.uniform(0, 1.5), flicker=rng.uniform(.05, 3))
     walls = [skin * .8 + rng.normal(0, .1, skin.shape), None] if i % 5 == 0 else [pulse.simulate(t, 60, rng, pulse=0), None]
     cases.append((t, skin, walls))
+even, known = np.arange(0, 20, 1 / 30), {}
+for name, t in {"steady": even, "0.9 s pause": even[(even < 12) | (even >= 12.9)], "30 to 15 fps": np.r_[even[even < 12], np.arange(12, 20, 1 / 15)],
+                "15 to 30 fps": np.r_[np.arange(0, 12, 1 / 15), even[even >= 12]], "2 s pause": np.r_[even, even + 22]}.items():
+    for rate in (50, 90, 130, 170):
+        known[len(cases)] = name, rate
+        cases.append((t, pulse.simulate(t, rate, rng, flicker=1.7), [np.full((len(t), 3), 120.0), None]))
 points = rng.uniform(0, 1, (20, 6, 2)) * 40 + [[60, 60], [110, 62], [85, 85], [86, 110], [40, 70], [130, 72]]
 picture = rng.integers(0, 256, (160, 200, 3), np.uint8)  # RGB
 faces = [cv2.GaussianBlur(rng.integers(0, 256, (128, 128, 3), np.uint8), (0, 0), s) for s in (1, 3, 8)]
@@ -57,13 +63,16 @@ assert done.returncode == 0, done.stderr
 js = json.loads(done.stdout)
 
 states, worst = {}, 0
-for (t, skin, walls), got in zip(cases, js["readings"]):
+for i, ((t, skin, walls), got) in enumerate(zip(cases, js["readings"])):
     reader = pulse.Reader()
-    for i in range(len(t)):
-        reader.add(t[i], skin[i], [walls[0][i], None])
+    for k in range(len(t)):
+        reader.add(t[k], skin[k], [walls[0][k], None])
     state, rate, quality, _ = reader.read()
     assert got[0] == state and got[1] == rate and abs(got[2] - quality) < 1e-6, (got, state, rate, quality)
     states[state] = states.get(state, 0) + 1
+    if i in known:
+        name, true = known[i]
+        assert state in ("fair", "strong") and abs(rate - true) <= 3, (name, true, state, rate)
 for p, got in zip(points, js["colors"]):
     across, down, skin, walls = pulse.patches(p)
     for patch, color in zip(skin + walls, got):
@@ -74,4 +83,5 @@ for f, (score, found) in zip(faces, js["faces"]):
     want_score, want = pulse.find_face(net, f)
     worst = max(worst, abs(score - want_score), np.abs(np.array(found) * 128 - want).max())
 assert worst < .01, worst
-print(f"parity ok: {len(cases)} signals ({states}), {len(points) * 5} patches and {len(faces)} pictures give the same answers")
+print(f"parity ok: {len(cases)} signals ({states}), {len(points) * 5} patches and {len(faces)} pictures give the same answers; "
+      f"{len(known)} with pauses or frame rate changes are right too")
