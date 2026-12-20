@@ -36,6 +36,8 @@ The window also shows the pulse wave, the frame rate, and a quality score: the s
 
 This is a learning project, not a medical device.
 
+The [build log](BUILD_LOG.md) tells the story of how it was made and what went wrong.
+
 ## Credits
 
 The signal processing is implemented here from the POS method in Wang et al., *Algorithmic Principles of Remote PPG* (2017). OpenCV provides camera access, drawing and the pretrained face detector; NumPy provides the array math.
