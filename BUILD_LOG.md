@@ -101,7 +101,15 @@ The website runs its face finder beside the page, so the camera isn't held up. O
 
 The same steps run in the browser at [pulse.darioushclapp.com](https://pulse.darioushclapp.com), so nothing is uploaded and nothing is installed. It is about 280 KB in all. The face network is run by about 140 lines of plain JavaScript instead of a machine-learning library of several megabytes.
 
-It opens with a simulated face, so there is something to look at before anyone decides about their camera. The page stays white even in dark mode, because the screen helps light the face.
+It opens already beating, at an example rate of 72. Once it has a reading, one number fills the screen and red spreads from it on every beat. Further down, fifteen seconds of skin color run across the page, and a handle turns plain skin into magnified heartbeats. The page stays light even in dark mode, because the screen helps light the face.
+
+### A page that could take its own pulse
+
+That light is also a trap. A screen that flushes red at 72 beats a minute lights the face at 72 beats a minute, and the camera sees it. In simulation, with a screen giving 60% of the light on the face, a face with no pulse at all got a number every time, and a true 84 was read correctly only 1 time in 60.
+
+So while the camera is on, the page gives off the same amount of red, green and blue light in every frame. As the middle reddens, the edges clear by exactly as much, and the size of the number counts too. The same test then read the true 84 every time, and never gave the face with no pulse a number. It also covers the page turning from grey to red during a reading.
+
+The flush never comes more than twice a second, because faster flashing can harm some people. Above 120 beats a minute, every second beat flushes. With reduced motion turned on, it stays still.
 
 A test feeds the same signals and pictures to the Python and JavaScript versions and checks that the answers match. Some of those signals have pauses and frame rate changes, because browsers drop frames often, and for those it checks that the heart rate is right too.
 
