@@ -159,7 +159,7 @@ function animate(ms) {
   // With the camera on, the page changes color slowly: a sudden change of light on the face would disturb the reading.
   life += ((alive ? 1 : 0) - life) * (still.matches ? 1 : 1 - Math.exp(-dt / (mode === "camera" ? 1.2 : 0.25)));
   const period = 60 / rate, age = still.matches ? 0.2 : (phase - Math.floor(phase)) * period;
-  const swell = alive ? beat(age, period) : 0, weight = Math.round(760 + 240 * swell), scale = 1 + 0.04 * swell;
+  const swell = alive ? beat(age, period) : 0, weight = Math.round(720 + 180 * swell), scale = 1 + 0.04 * swell;
   number.style.fontWeight = weight;
   number.style.transform = `scale(${scale})`;
   if (scrollY < innerHeight) paintFlush(period, age, weight, scale);
@@ -179,10 +179,10 @@ function paintFlush(period, age, weight, scale) {
   if (steady && shown) { // where the number hides the page
     cover.clearRect(0, 0, w, h);
     const size = (parseFloat(getComputedStyle(number).fontSize) * scale * h) / innerHeight;
-    cover.font = `${weight} ${size}px Nunito`;
+    cover.font = `${weight} ${size}px Schibsted`;
     cover.letterSpacing = `${-0.04 * size}px`;
     cover.textAlign = "center";
-    cover.fillText(number.textContent, x * w, y * h + 0.355 * size);
+    cover.fillText(number.textContent, x * w, y * h + 0.359 * size);
     mask = cover.getImageData(0, 0, w, h).data;
   }
   const since = still.matches ? age : age + (((Math.floor(phase) % every) + every) % every) * period;
@@ -238,8 +238,8 @@ function drawBand(t) {
   band.drawImage(strong.canvas, 0, 1, SWEEP, 1, 0, 0, width, height);
   band.restore();
   if (state === "result") return;
-  band.fillStyle = "rgb(255 255 255 / 0.75)"; // where the newest color lands
-  band.fillRect((column(first + n) / SWEEP) * width, 0, 3, height);
+  band.fillStyle = "rgb(255 255 255 / 0.4)"; // where the newest color lands
+  band.fillRect((column(first + n) / SWEEP) * width, 0, 1, height);
 }
 
 function moveWipe(value) {
@@ -274,7 +274,7 @@ function drawFace() {
   const k = 480 / crop[2], flip = mode === "camera" ? -1 : 1; // mirror the camera
   view.setTransform(flip * k, 0, 0, k, flip < 0 ? 480 + crop[0] * k : -crop[0] * k, -crop[1] * k);
   view.drawImage(work, 0, 0);
-  $("ring").style.strokeDasharray = `${Math.min(1, reader.seconds / START)} 2`;
+  $("progress").style.strokeDasharray = `${Math.min(1, reader.seconds / START)} 2`;
   if (!face) return;
   for (const { x, y, a, b, across, down } of patches(face.points).skin) {
     view.beginPath();

@@ -6,7 +6,7 @@ Changed: converted from TensorFlow Lite to plain 16-bit numbers. The text of the
 atkinson.woff2: Atkinson Hyperlegible Next, SIL Open Font License 1.1. Changed: reduced to the
 characters this site uses. The text of the license is at the end.
 
-nunito.woff2: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito),
+schibsted.woff2: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk),
 SIL Open Font License 1.1. Changed: reduced to the characters this site uses. The text of the
 license is at the end.
 

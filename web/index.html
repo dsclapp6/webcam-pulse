@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Webcam Pulse: see your heartbeat</title>
 <meta name="description" content="Reads your heart rate from the color of your face, using an ordinary webcam.">
-<meta name="theme-color" content="#fff3f1">
+<meta name="theme-color" content="#fff8f8">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="https://pulse.darioushclapp.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="schibsted.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -31,7 +31,7 @@
 
     <div id="face" hidden>
       <canvas id="view" width="480" height="480" role="img" aria-label="Your face, with the three patches of skin being read"></canvas>
-      <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48.5"/><circle id="ring" cx="50" cy="50" r="48.5" pathLength="1"/></svg>
+      <svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="2" x2="100" y2="2"/><line id="progress" x1="0" y1="2" x2="100" y2="2" pathLength="1"/></svg>
     </div>
     <video id="video" playsinline muted></video>
 
@@ -47,7 +47,7 @@
     <p>Your heartbeat, magnified</p>
     <div id="band">
       <canvas id="skin" role="img" aria-label="Fifteen seconds of skin color across the page. On the right, the color change of every heartbeat is made strong enough to see."></canvas>
-      <div id="edge" aria-hidden="true"><svg viewBox="0 0 76 76"><path d="M30 26 18 38l12 12M46 26l12 12-12 12"/></svg></div>
+      <div id="edge" aria-hidden="true"></div>
       <input id="wipe" type="range" min="0" max="100" step="2" value="100" aria-label="How much of the skin to magnify">
     </div>
   </section>
