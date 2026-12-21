@@ -19,7 +19,7 @@ let run = 0;                 // goes up whenever the source changes, so old call
 let reader = new Reader(), reading = { state: "starting" }, nextRead = 0, now = 0;
 let good = [], lastGood = null; // readings shown in this run, and the newest one
 let face = null;             // { points, size, seen, moved } once found
-let crop = null;             // the square of the picture shown in the circle
+let crop = null;             // the square of the picture shown
 let stream = null, wakeLock = null, fileUrl = null;
 
 // ---- what the page says ----
@@ -218,7 +218,7 @@ function drawBand(t) {
     wave = wave.map((_, i) => { const part = wave.slice(Math.max(0, i - 2), i + 3); return part.reduce((a, b) => a + b) / part.length; });
   }
   const size = wave.map(Math.abs).sort((a, b) => a - b)[Math.floor(n * 0.88)] || 1; // ignores spikes
-  const beating = !own || isGood() || state === "result"; // only magnify a heartbeat that was really found
+  const beating = !own || state === "live" || state === "lost" || state === "result"; // only magnify a heartbeat that was really found
   const mean = [0, 1, 2].map((c) => rgb.reduce((a, v) => a + v[c], 0) / n), first = Math.round(from.samples[0].t * RATE);
   for (const c of [plain, strong]) { c.fillStyle = `rgb(${mean})`; c.fillRect(0, 0, SWEEP, 3); }
   rgb.forEach((v, i) => {
@@ -265,7 +265,7 @@ new IntersectionObserver(([entry], watch) => { // slides open once, to show what
 
 // ---- the visitor's face ----
 
-/** Draws the face in its circle, with the skin patches being read. */
+/** Draws the face, with the skin patches being read. */
 function drawFace() {
   const least = Math.min(work.width, work.height), side = face ? Math.min(least, face.size * 4.6) : least;
   const [cx, cy] = face ? face.points[2] : [work.width / 2, work.height / 2];
@@ -366,10 +366,11 @@ function follow(w, id) {
     if (id !== run) return;
     useCapture ??= meta?.captureTime !== undefined;
     const t = isFile ? meta?.mediaTime ?? video.currentTime : useCapture ? (meta.captureTime ?? arrived) / 1000 : arrived / 1000;
-    if (t !== lastTime && video.videoWidth) onFrame(w, (lastTime = t));
+    // Firefox sometimes gives a file's pictures out of order, and going back in time would restart the reading.
+    if ((isFile ? t > lastTime : t !== lastTime) && video.videoWidth) onFrame(w, (lastTime = t));
     if (isFile) {
-      // A file loses nothing by playing slower, so slow down when this device skips pictures.
-      if (lastCount && meta) video.playbackRate = Math.min(1, Math.max(0.25, video.playbackRate * (meta.presentedFrames - lastCount > 1 ? 0.9 : 1.005)));
+      // A file loses nothing by playing slower, so slow down when this device skips many pictures. Firefox always skips some.
+      if (lastCount && meta) video.playbackRate = Math.min(1, Math.max(0.25, video.playbackRate * (meta.presentedFrames - lastCount > 1 ? 0.9 : 1.03)));
       lastCount = meta?.presentedFrames;
     }
     next();

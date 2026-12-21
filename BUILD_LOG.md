@@ -71,7 +71,7 @@ The new version often has no number soon after a long pause, because it needs 10
 
 The live camera code was also fed a simulated pulse of 90. After a 1 second pause the old version showed 76, after 2 seconds 72, and after the frame rate halved 73, all in green. The new one showed 90 each time.
 
-Two errors remain in simulation. A pulse with an extra bump as strong as the main beat can be read at double its rate. And when the heart rate is changing, the number trails behind, because it describes the last 15 seconds.
+Three errors remain in simulation. A pulse with an extra bump as strong as the main beat can be read at double its rate. And when the heart rate is changing, the number trails behind, because it describes the last 15 seconds. And one heavily compressed test clip, under a light flickering 100 times a minute, was read as 200 instead of 72.
 
 ### Confident and wrong at 4 frames a second
 
@@ -83,7 +83,7 @@ Both versions now show no number below 8 frames a second, and say why. The avera
 
 The first self-check tried one pulse, at 72, with perfect timing. When 16 faults were put into the program on purpose, it noticed 4. It now covers rates from 50 to 180, pauses, frame rate changes, too few frames, flickering light and signals with no pulse. It also draws a face, makes short videos of it with a pulse in the skin, and runs the whole program on them.
 
-Of 18 deliberate faults in the new version, it catches 17. The one it misses is removing a smoothing step, which made no difference to these simulated signals.
+Of 22 deliberate faults in the newest version, it catches 19. The other three don't change the answers on these simulated signals, but the test that compares Python with the website catches them.
 
 ### A heartbeat made by the video file
 
@@ -96,6 +96,10 @@ If you left the picture, the program kept sampling the spot where your face had 
 ### A slow computer looked like a missing face
 
 The website runs its face finder beside the page, so the camera isn't held up. On a very busy computer the answers came back more than a second late, and the page decided the face had gone. Now only an answer that says "no face" counts. Video files also play slower when the computer can't keep up, because a file can wait and a camera can't.
+
+### Firefox and the clock that ran backward
+
+Firefox skips about one picture in five of any video, however slowly it plays. The page took that for a slow computer and dropped to a quarter of normal speed. With that fixed, clips that had worked gave no number. Firefox sometimes hands over a picture stamped too late, then goes back, and the page treated each step back as a new recording. It now ignores pictures that aren't newer than the last one.
 
 ## The website
 

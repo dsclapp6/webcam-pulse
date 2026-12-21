@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest import mock
 
 import cv2
 import numpy as np
@@ -183,33 +184,41 @@ def sample(frame, points):
 
 # ---- program ----
 
-MESSAGES = {"slow": f"too few frames - it needs {MIN_FPS} a second",
-            "weak": "signal too weak - hold still, face the light", "wall": "the background has this rhythm too - try other light"}
+MESSAGES = {"slow": ("Too few frames", f"It needs {MIN_FPS} a second"), "weak": ("Signal too weak", "Hold still and face the light"),
+            "wall": ("The background has this rhythm too", "Try other light")}
+
+
+PAPER, INK, GREY, BLOOD = (248, 248, 255), (26, 23, 53), (90, 87, 102), (28, 12, 160)  # blue, green, red
 
 
 def draw(frame, points, reader, reading):
+    """-> the picture 640 wide, with the reading and the pulse wave below it."""
     state, rate, quality, wave = reading
     shown = state in ("fair", "strong")
-    color = (0, 255, 0) if shown else (0, 200, 255)
+    scale = 640 / frame.shape[1]
+    picture = cv2.resize(frame, (640, round(frame.shape[0] * scale)))
     if points is not None:
-        across, down, skin, _ = patches(points)
+        across, down, skin, _ = patches(points * scale)
         for c, a, b in skin:
-            corners = [c + i * a * across + j * b * down for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-            cv2.polylines(frame, [np.int32(corners)], True, (0, 255, 0), 1)
-    if wave is not None:
+            corners = np.int32([[c + i * a * across + j * b * down for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]])
+            for color, width in (((255, 255, 255), 4), (BLOOD, 2)):
+                cv2.polylines(picture, corners, True, color, width, cv2.LINE_AA)
+    panel = np.full((150, 640, 3), PAPER, np.uint8)
+    def write(text, x, y, size, color, width): cv2.putText(panel, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, size, color, width, cv2.LINE_AA)
+    if shown:
+        write(f"{rate:.0f}", 16, 92, 3, BLOOD, 9)
+        write("beats a minute", 20, 130, .6, INK, 1)
+        write(f"{state} signal, {quality:.0%}, {len(reader.times) / reader.seconds:.0f} fps", 250, 130, .6, GREY, 1)
         pts = -wave[-150 - 48:-48]  # more blood is darker skin, so flip; the newest 1.6 s isn't complete yet
         pts = (pts - pts.min()) / (np.ptp(pts) + 1e-9)
-        line = np.array([(10 + 2 * i, frame.shape[0] - 10 - int(60 * v)) for i, v in enumerate(pts)], np.int32)
-        cv2.polylines(frame, [line], False, (0, 0, 255), 2)
-    if points is None:
-        text = "no face found - face the camera, add light"
-    elif state == "starting":
-        text = f"measuring... {reader.seconds:.0f}/{START_S}s - hold still"
-    elif shown:
-        text = f"{rate:.0f} bpm  {state} signal ({quality:.0%})  {len(reader.times) / reader.seconds:.0f} fps"
+        line = np.int32([(250 + 370 * i / (len(pts) - 1), 92 - 64 * v) for i, v in enumerate(pts)])
+        cv2.polylines(panel, [line], False, BLOOD, 2, cv2.LINE_AA)
     else:
-        text = MESSAGES[state]
-    cv2.putText(frame, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, .7, color, 2)
+        title, hint = ("No face found", "Face the camera and add light") if points is None else \
+                      (f"Measuring, {reader.seconds:.0f} of {START_S} s", "Hold still") if state == "starting" else MESSAGES[state]
+        write(title, 20, 68, 1, INK, 2)
+        write(hint, 20, 108, .7, GREY, 1)
+    return np.vstack([picture, panel])
 
 
 def run(source, show=True):
@@ -243,8 +252,7 @@ def run(source, show=True):
             if reading[0] in ("fair", "strong"):
                 shown.append(reading[1])
         if show:
-            draw(frame, points, reader, reading)
-            cv2.imshow("pulse", frame)
+            cv2.imshow("pulse", draw(frame, points, reader, reading))
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27) or cv2.getWindowProperty("pulse", cv2.WND_PROP_VISIBLE) < 1:  # q, Esc or close button
                 break
@@ -254,7 +262,7 @@ def run(source, show=True):
     cv2.destroyAllWindows()
     if is_file:
         print(f"{np.median(shown):.0f} bpm (median of {len(shown)} readings, {min(shown):.0f} to {max(shown):.0f})" if shown else
-              f"No reading: {MESSAGES.get(reading[0], f'needs a face in view for at least {START_S} seconds')}")
+              "No reading. " + ". ".join(MESSAGES.get(reading[0], (f"It needs a face in view for at least {START_S} seconds",))) + ".")
     return shown
 
 
@@ -286,6 +294,19 @@ def make_clip(path, rate, seconds, fps, rng):
         light = 1 + .02 * np.sin(2 * np.pi * 100 / 60 * t)
         out.write(np.clip(face * beat * light + rng.normal(0, 1.5, face.shape), 0, 255).round().astype(np.uint8))
     out.release()
+
+
+class Slowing:
+    """A video file that keeps every frame for 5 seconds, then only every second one."""
+
+    def __init__(self, path, capture=cv2.VideoCapture):
+        self.file = capture(path)
+        self.get, self.release = self.file.get, self.file.release
+
+    def read(self):
+        if self.get(cv2.CAP_PROP_POS_FRAMES) > 150:
+            self.file.read()
+        return self.file.read()
 
 
 def selftest():
@@ -337,6 +358,13 @@ def selftest():
             make_clip(clip, rate, 14, fps, rng)
             shown = run(str(clip), show=False)
             assert shown and max(abs(r - rate) for r in shown) <= 3, (rate, fps, shown)
+        with mock.patch("cv2.VideoCapture", Slowing):
+            shown = run(str(clip), show=False)
+        assert shown and max(abs(r - rate) for r in shown) <= 3, ("a file that slows down", shown)
+        ok, frame = cv2.VideoCapture(str(clip)).read()
+        face = Face()
+        assert face.update(0, frame) is not None, "the drawn face must be found"
+        assert [face.update(t, frame * 0) for t in np.arange(.1, 1.5, .1)][-1] is None, "a face that left must be forgotten"
         make_clip(clip, 90, 14, 4, rng)
         assert not run(str(clip), show=False), "4 frames a second is too few for a number"
         make_clip(clip, 72, 5, 30, rng)
