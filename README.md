@@ -94,7 +94,7 @@ These videos were scored twice. The first version gave a number for 91% of readi
 | 100 to 119 bpm | 5% |
 
 - **Fast hearts are barely tested.** The true rates behind those numbers ran from 57 to 110 bpm. Above that there are only simulated pulses.
-- **The camera version can still be fooled.** Shown this website's own clip, it briefly read 51 where the slower method reads 85 to 90.
+- **The camera version can still be fooled.** In one test it was shown this website's own clip and briefly read 51, where the slower method reads 85 to 90.
 - **Simulated pulses:** all 280, from 50 to 180 bpm with pauses, frame rate changes and flickering light, read within 1 bpm. Of 100 simulated signals with no pulse, 3 got a number.
 - **Same answer in both versions:** on 84 test signals, 100 patches and 3 pictures, the website and `pulse.py` agree.
 - **Not tested:** skin tone. The signal is fainter on darker skin, so expect fewer readings there, and possibly worse ones.

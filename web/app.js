@@ -33,6 +33,9 @@ function draw(t) {
 }
 
 const player = makePlayer({ video: $("video"), controls: $("controls"), draw });
+// Firefox keeps counting past the end of a looping video, which would freeze the drawing, so start it again by hand.
+player.video.loop = false;
+player.video.addEventListener("ended", () => { player.video.currentTime = 0; player.video.play(); });
 
 function look(name) {
   strong = name === "strong";

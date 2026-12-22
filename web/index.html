@@ -27,7 +27,7 @@
     </div>
     <div class="pair" id="pair">
       <div class="stage" id="stage">
-        <div class="face strong" id="face"><video id="video" aria-label="A person's face"></video></div>
+        <div class="face strong" id="face"><video id="video" tabindex="-1" aria-label="A person's face"></video></div>
         <canvas class="over" id="over"></canvas>
         <p class="tag" id="tag"></p>
         <p class="wait" id="wait">Loading the clip</p>
@@ -36,7 +36,7 @@
         <p class="rate"><b id="rate">–</b> <span>beats a minute</span></p>
         <p class="note" id="note"></p>
         <canvas class="wave" id="wave" role="img" aria-label="The pulse, drawn as the clip plays"></canvas>
-        <p class="key"><i class="raw"></i> Measured skin color <i class="beat"></i> The heartbeat in it</p>
+        <p class="key"><span><i></i>Measured skin color</span><span><i class="beat"></i>The heartbeat in it</span></p>
       </div>
     </div>
     <div class="controls" id="controls"></div>

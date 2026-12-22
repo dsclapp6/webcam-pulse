@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 import pulse
 
 CLIPS = {  # name -> source file, the seconds used, and how many times to magnify the color change
-    "outdoors": ("43790.mp4", 0, 19.8, 100),  # mixkit.co/free-stock-video/portrait-of-a-man-meditating-in-nature-43790
+    "outdoors": ("43790.mp4", 0, 19.8, 200),  # mixkit.co/free-stock-video/portrait-of-a-man-meditating-in-nature-43790
 }
 W, H, TILE = 240, 300, 10          # the upright face all measurements are made on, in pixels
 FS = 30                            # samples per second
@@ -271,7 +271,7 @@ def pictures(frame, matrix, skin, spots, tiles, waves, power, t, out):
     big, x = np.abs(color[:, 1:]).max(), np.linspace(24, w - 24, len(color))
     body = "".join(words(24, y, text, c) + line(x, y + 62 - color[:, i] / big * 48, c, 2.5)
                    for text, c, i, y in (("Red in the skin", "#a3182b", 2, 34), ("Green in the skin", "#1d6b3f", 1, 160)))
-    body += words(24, 286, "What only green does", "#17191a") + line(np.linspace(24, w - 24, n), 338 - left / np.abs(left).max() * 40, "#17191a", 3)
+    body += words(24, 300, "What only green does", "#17191a") + line(np.linspace(24, w - 24, n), 348 - left / np.abs(left).max() * 36, "#17191a", 3)
     (out / "step3.svg").write_text(svg(body))
     x, best = np.linspace(30, w - 30, len(RATES)), int(power.argmax())
     body = line(x, 340 - power / power.max() * 260, "#a3182b", 3) + f'<path d="M30 342H{w - 30}" stroke="#dcdfe0" stroke-width="2"/>'

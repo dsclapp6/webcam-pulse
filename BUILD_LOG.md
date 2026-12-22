@@ -120,7 +120,7 @@ On 52 test videos that weren't used while building it, the first version gave a 
 
 ### Making a heartbeat visible
 
-The color of the skin changes by about a quarter of a percent with each beat. The demo takes the measured wave of every square, smooths it across the face, and changes the picture by 100 times as much, in the proportions blood changes red, green and blue. The first version also magnified the grass behind a turned head. The oval that marks the face now follows the ears, and a square has to stay skin-colored through the whole clip.
+The color of the skin changes by about a quarter of a percent with each beat. The demo takes the measured wave of every square, smooths it across the face, and changes the picture by 200 times as much, in the proportions blood changes red, green and blue. The first version also magnified the grass behind a turned head. The oval that marks the face now follows the ears, and a square has to stay skin-colored through the whole clip.
 
 ### A page that could take its own pulse
 
@@ -130,7 +130,7 @@ A screen that flashes red at 72 beats a minute lights the face at 72 beats a min
 
 With a pretend camera showing a face that swayed 48 times a minute, the page announced a pulse of 48. In the dark it gave 65 and then 44. It already knew that the face was moving or that the light was too low, but only said so when there was no number. Now a known problem rules the number out, and three readings in a row have to agree. On the test videos, that second rule raised the share of numbers within 5 beats from 97% to 98%, and lowered how often there is a number from 41% to 32%. It was chosen after seeing those test videos, so on new people the gain may be a little smaller.
 
-It can still be wrong. When the pretend camera played this site's own outdoor clip, the live method read 51 where the slower method reads 85 to 90.
+It can still be wrong. In one test, the pretend camera played this site's own outdoor clip and the live method briefly read 51, where the slower method reads 85 to 90.
 
 ## What it taught
 
