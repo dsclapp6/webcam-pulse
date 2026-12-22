@@ -1,14 +1,16 @@
-This site is MIT licensed, apart from three files.
+This site is MIT licensed, apart from the files below.
+
+clips/: the footage is from Mixkit (https://mixkit.co), used under the Mixkit Stock Video Free License
+(https://mixkit.co/license/). It isn't covered by the MIT license. If you want the footage, get it from Mixkit.
+clips/outdoors.mp4 and the step pictures: "Portrait of a man meditating in nature",
+https://mixkit.co/free-stock-video/portrait-of-a-man-meditating-in-nature-43790/
+Changed: cropped to the face, and in the lower half of the video file the color change of the skin is magnified.
 
 face.bin: the weights of the BlazeFace short-range model by Google, Apache License 2.0.
 Changed: converted from TensorFlow Lite to plain 16-bit numbers. The text of the license is below.
 
-atkinson.woff2: Atkinson Hyperlegible Next, SIL Open Font License 1.1. Changed: reduced to the
-characters this site uses. The text of the license is at the end.
-
-schibsted.woff2: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk),
-SIL Open Font License 1.1. Changed: reduced to the characters this site uses. The text of the
-license is at the end.
+font.woff2: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk),
+SIL Open Font License 1.1. Changed: reduced to the characters these sites use. The text of the license is at the end.
 
 
 
@@ -216,7 +218,7 @@ license is at the end.
 
 
 
-Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
+Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

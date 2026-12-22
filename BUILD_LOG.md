@@ -22,15 +22,6 @@ When a light dims, red, green and blue all drop together. When blood arrives, th
 
 The last step asks which steady beat best explains the signal, using a Fourier transform, a way of splitting a signal into the rhythms that make it up. Only rhythms a heart could produce, 42 to 240 beats per minute, are considered.
 
-<picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/steps-phone-dark.svg">
-  <source media="(max-width: 600px)" srcset="docs/steps-phone-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/steps-dark.svg">
-  <img alt="The four steps on a simulated pulse: find skin, track its color, cancel the light, pick the rhythm at 72 bpm." src="docs/steps-light.svg" width="100%">
-</picture>
-
-*The steps, run on a simulated pulse. The face is a drawing.*
-
 ## What went wrong
 
 ### The face finder vanished
@@ -39,11 +30,11 @@ The first live run crashed because the newest version of OpenCV, the library tha
 
 ### A grey window that wouldn't close
 
-The Mac had two cameras, and choosing the other one fixed the picture. The window also ignored the `q` key unless it had been clicked first, so `Esc`, the close button and `Ctrl+C` now work too.
+A computer can have more than one camera, and the first one may show nothing, so the camera can now be chosen by number. The window also ignored the `q` key unless it had been clicked first, so `Esc`, the close button and `Ctrl+C` now work too.
 
 ### Readings that were too low
 
-Compared with a pulse counted by hand, the live number looked 10 to 20 beats too low. There turned out to be two causes.
+The live number could be 10 to 20 beats too low. There turned out to be two causes.
 
 **The clock.** The program worked out one average frame rate and treated every frame as evenly spaced. If the camera paused for one second in ten, the heart rate came out about 11 beats low. Now each color keeps the time its frame was taken, and the code works out the color at even steps between them. A pause longer than a second starts the measurement again.
 
@@ -55,8 +46,6 @@ Compared with a pulse counted by hand, the live number looked 10 to 20 beats too
 - It shows no number when the rhythm is unclear. Before, it showed one anyway, in yellow.
 
 On 40 people kept out of all the tuning, the average error of the numbers shown fell from 11.9 to 0.9 beats per minute. Part of that is refusing to answer: the new version shows a number 41% of the time. But even the old version's clearest 41% were 3.3 off.
-
-Whether the camera behind that first hand count was pausing, or the head was swaying, can't be known now.
 
 The same simulated signals, put through the old and new versions, show what the clock fix did. The true rates ran from 50 to 160 beats per minute.
 
@@ -103,19 +92,45 @@ Firefox skips about one picture in five of any video, however slowly it plays. T
 
 ## The website
 
-The same steps run in the browser at [pulse.darioushclapp.com](https://pulse.darioushclapp.com), so nothing is uploaded and nothing is installed. It is about 280 KB in all. The face network is run by about 140 lines of plain JavaScript instead of a machine-learning library of several megabytes.
+[pulse.darioushclapp.com](https://pulse.darioushclapp.com) runs the live method in the browser, so nothing is uploaded and nothing is installed. The face network is run by about 140 lines of plain JavaScript instead of a machine-learning library of several megabytes. A test feeds the same signals and pictures to the Python and JavaScript versions and checks that the answers match.
 
-It opens already beating, at an example rate of 72. Once it has a reading, one number fills the screen and red spreads from it on every beat. Further down, fifteen seconds of skin color run across the page, and a handle turns plain skin into magnified heartbeats. The page stays light even in dark mode, because the screen helps light the face.
+### The first page showed a number that belonged to nobody
+
+It opened already beating, with an example rate of 72 filling the screen. A stranger took that for a real result. The colored bands further down meant nothing to them, and there was no sample to try. The new page starts with a real person's face, and shows a dash until there is a reading.
+
+### Finding faces that may be shown
+
+The plan was to use videos recorded with a finger sensor, so the true rate could stand next to the reading. Every such dataset that was checked either forbids showing the faces or doesn't say the people agreed to it. That includes the one used for the accuracy figures. So the demo uses stock footage, and says that nobody took this man's pulse.
+
+Stock footage has its own trap: clips on the same site can carry different licenses. Three clips had already been downloaded when their own pages turned out to say "personal use only", and they were deleted.
+
+About 70 clips were tried and one passed. Several of the others gave a confident number for the wrong reason. A woman on a beach read 101, but the grass behind her had nearly the same rhythm. One face read 104 on the lower half and 44 on the upper half. Another clip had 70% of the skin in step at 53 beats, the strongest of all, but its red changed twice as much as its green. That is light changing, because blood mostly changes green.
+
+### A slower method for finished clips
+
+The live method takes three patches and compares three colors. On stock footage it struggled, because video compression throws away most of the blue. A finished clip can be read as a whole, so the demo uses something slower:
+
+- The face is held still by following about 250 spots of skin texture, so each square of skin stays the same square.
+- Several hundred small squares are measured one by one. Blue is ignored, and the part of the green change that red explains is taken away.
+- The heart rate is the one at which most squares move together. How much they agree says whether to believe it.
+
+The first version had a hole in it. A test on made-up skin, with flickering light and no pulse at all, got a confident 102. Each square's red channel is noisy, and that noise hid part of the flicker, so some of the light was left behind and every square shared it. Judging the light from the whole face's red closed the hole.
+
+On 52 test videos that weren't used while building it, the first version gave a number for 91% of the readings where the face could be followed, and 90% of those were within 5 beats, with an average error of 4.5. After the fix it answers 68% of the time, 97% are within 5 beats, and the average error is 1.3.
+
+### Making a heartbeat visible
+
+The color of the skin changes by about a quarter of a percent with each beat. The demo takes the measured wave of every square, smooths it across the face, and changes the picture by 100 times as much, in the proportions blood changes red, green and blue. The first version also magnified the grass behind a turned head. The oval that marks the face now follows the ears, and a square has to stay skin-colored through the whole clip.
 
 ### A page that could take its own pulse
 
-That light is also a trap. A screen that flushes red at 72 beats a minute lights the face at 72 beats a minute, and the camera sees it. In simulation, with a screen giving 60% of the light on the face, a face with no pulse at all got a number every time, and a true 84 was read correctly only 1 time in 60.
+A screen that flashes red at 72 beats a minute lights the face at 72 beats a minute, and the camera sees it. In simulation, with a screen giving 60% of the light on the face, a face with no pulse at all got a number every time. So the magnified clip and the camera never run together: starting one stops the other.
 
-So while the camera is on, the page gives off the same amount of red, green and blue light in every frame. As the middle reddens, the edges clear by exactly as much, and the size of the number counts too. The same test then read the true 84 every time, and gave the face with no pulse a number at most 1 time in 60. It also covers the page turning from grey to red during a reading.
+### Confident about a swaying head
 
-The flush never comes more than twice a second, because faster flashing can harm some people. Above 120 beats a minute, every second beat flushes. With reduced motion turned on, it stays still.
+With a pretend camera showing a face that swayed 48 times a minute, the page announced a pulse of 48. In the dark it gave 65 and then 44. It already knew that the face was moving or that the light was too low, but only said so when there was no number. Now a known problem rules the number out, and three readings in a row have to agree. On the test videos, that second rule raised the share of numbers within 5 beats from 97% to 98%, and lowered how often there is a number from 41% to 32%. It was chosen after seeing those test videos, so on new people the gain may be a little smaller.
 
-A test feeds the same signals and pictures to the Python and JavaScript versions and checks that the answers match. Some of those signals have pauses and frame rate changes, because browsers drop frames often, and for those it checks that the heart rate is right too.
+It can still be wrong. When the pretend camera played this site's own outdoor clip, the live method read 51 where the slower method reads 85 to 90.
 
 ## What it taught
 

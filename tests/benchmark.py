@@ -125,5 +125,9 @@ if __name__ == "__main__":
     score([r for r in rows if r[1] in ("fair", "strong")], "shown")
     for state in ("fair", "strong", "weak", "wall"):
         score([r for r in rows if r[1] == state], state)
+    # The website also waits until three readings in a row agree within 3 beats.
+    held = [r for c in clips for a, b, r in zip(c, c[1:], c[2:])
+            if r[4] and all(x[1] in ("fair", "strong") for x in (a, b, r)) and max(a[2], b[2], r[2]) - min(a[2], b[2], r[2]) <= 3]
+    score(held, f"held for three ({len(held) / len(rows):.0%})")
     shown = [any(r[1] in ("fair", "strong") for r in c) for c in clips]
     print(f"clips with a reading: {sum(shown)} of {len(clips)}")

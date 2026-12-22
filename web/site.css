@@ -1,0 +1,37 @@
+:root { --accent: #a3182b; }
+
+.choose { padding-bottom: 1rem; }
+
+/* the face on the left, what is read from it on the right */
+.pair { display: grid; grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); border: 1px solid var(--line); }
+.pair .stage { aspect-ratio: 1; }
+.face { position: absolute; inset: 0; overflow: hidden; }
+.face video { position: absolute; top: 0; left: 0; width: 100%; height: 200%; max-width: none; } /* the file holds both pictures, one above the other */
+.face.strong video { transform: translateY(-50%); }
+.stage canvas { height: 100%; }
+.tag { position: absolute; left: 0; bottom: 0; padding: .35rem .75rem; background: var(--stage); color: #fff; font-size: .9375rem; }
+.stage .wait { padding: 2rem; text-align: center; max-width: none; background: var(--stage); }
+
+.reading { display: flex; flex-direction: column; gap: .5rem; padding: 1.5rem clamp(1rem, 2.5vw, 2rem); min-width: 0; }
+.rate { display: flex; align-items: baseline; gap: .75rem; font-size: 1.1875rem; }
+.rate b { font-size: 5rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 1.15em; }
+.note { color: var(--soft); min-height: 3.2em; }
+.wave { width: 100%; height: auto; flex: 1 1 9rem; min-height: 9rem; }
+.key { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; font-size: .9375rem; color: var(--soft); }
+.key i { width: 1.5rem; height: 3px; background: #a9aeb1; }
+.key .beat { background: var(--accent); margin-left: .75rem; }
+
+.about { padding-top: 1rem; color: var(--soft); max-width: 80ch; }
+.own { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; padding-block: 2rem 1rem; }
+.own p { color: var(--soft); }
+.steps img { background: #fff; border: 1px solid var(--line); }
+
+@media (max-width: 52rem) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .rate b { font-size: 4rem; }
+  .wave { flex-basis: 8rem; min-height: 8rem; }
+}
+@media (max-width: 40rem) {
+  .choose .tabs { width: 100%; }
+  .choose .tabs button { flex: 1; padding-inline: .5rem; }
+}
