@@ -6,6 +6,8 @@ Reads a person's heart rate from ordinary video, because skin changes color very
 
 ![The website's demo: a man's face with the measured skin outlined and the same picture with the color change magnified, above a strip of red and pale bands and beside his pulse wave and heart rate.](docs/demo.jpg)
 
+Drag a box over any part of the clip and the page reads the pulse from that patch alone. Over the whole 20 seconds, 96% of boxes of 40 by 40 measured pixels on skin gave the same rate as the whole face, within 4 beats a minute. Of the boxes with no measured skin in them, 21% did, partly because the ears and neck count as "no measured skin".
+
 There are two versions of the same idea:
 
 - **Live:** [`pulse.py`](pulse.py) reads a webcam on your computer. The website's camera mode does the same steps in plain JavaScript.
@@ -48,6 +50,8 @@ The window shows your heart rate, the pulse wave, the frame rate and a quality s
 | Make the website's clips again (needs ffmpeg) | `demo/make.py folder` (see [the clips](#the-clips)) |
 | Check the clips' method on made-up skin | `demo/make.py --selftest` |
 | Score the clips' method against a finger sensor | `demo/check.py folder` |
+| Save the signal behind every box a visitor can draw | `demo/spots.py path/to/43790.mp4` |
+| Check the page's box reading (needs Node) | `node tests/spots.mjs` |
 | Draw the website's two sensor charts | `demo/sensor.py` |
 
 To run the website on your computer, serve the `web` folder: `python3 -m http.server -d web`, then open `localhost:8000`.
@@ -127,7 +131,7 @@ The [build log](BUILD_LOG.md) covers how it was made and what went wrong, includ
 
 **Built here:** holding the face still, choosing and measuring the skin, the signal processing around POS, the heart-rate and quality estimates, the background check, the magnifying, the website, the JavaScript that runs the face network, and the tests.
 
-**Built on:** the POS method from Wang et al., *Algorithmic Principles of Remote PPG* (2017); Google's [BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) face network (`face.tflite`, and `web/face.bin` with the same weights; [Apache 2.0](web/licenses.txt)); [OpenCV](https://opencv.org) and [NumPy](https://numpy.org); the [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) typeface ([SIL Open Font License](web/licenses.txt)).
+**Built on:** the POS method from Wang et al., *Algorithmic Principles of Remote PPG* (2017); Google's [BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) face network (`face.tflite`, and `web/face.bin` with the same weights; [Apache 2.0](web/licenses.txt)); [OpenCV](https://opencv.org) and [NumPy](https://numpy.org); the [Mona Sans](https://github.com/github/mona-sans) typeface ([SIL Open Font License](web/licenses.txt)).
 
 **Footage:** [Mixkit](https://mixkit.co), under the [Mixkit Stock Video Free License](https://mixkit.co/license/). It isn't covered by this repository's license.
 

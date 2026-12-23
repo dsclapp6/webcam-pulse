@@ -20,6 +20,6 @@ export function line(ctx, samples, end, { width, middle, tall, from = 0, many = 
   ctx.stroke();
 }
 
-export const BEAT = "#a3182b", RAW = "#a9aeb1";
+export const BEAT = "#ff7a80", RAW = "#8d8386";
 
 export const say = (element, text) => { if (element.textContent !== text) element.textContent = text; };

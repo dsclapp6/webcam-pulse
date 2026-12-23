@@ -1,4 +1,4 @@
-:root { --accent: #a3182b; }
+:root { --accent: #a3182b; --bright: #ff7a80; --wide: 112%; }
 
 /* both pictures of the face on the left, what is read from them on the right */
 .pair { display: grid; grid-template-columns: minmax(0, 46rem) minmax(0, 1fr); border: 1px solid var(--line); }
@@ -32,12 +32,22 @@
 .charts img { width: 100%; height: auto; }
 .sensor .credit { font-size: .9375rem; }
 
+.over { touch-action: pan-y; pointer-events: auto; }
+.key em { font-style: normal; }
+.spots { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1rem; align-items: center; padding-block: 1.25rem .5rem; }
+.spots[hidden] { display: none; }
+.spots h2 { font-size: 1.25rem; }
+.spots h2, .spots p { grid-column: 1 / -1; margin: 0; }
+.spots .tabs { justify-self: start; }
+.spots .btn[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+
 .about { padding-top: 1rem; color: var(--soft); max-width: 80ch; }
 .own { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; padding-block: 2rem 1rem; }
 .own p { color: var(--soft); }
 .steps img { background: #fff; border: 1px solid var(--line); }
 
 @media (max-width: 60rem) {
+  .spots { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .pair, #own { grid-template-columns: minmax(0, 1fr); }
   #pair .rate { min-height: 0; }
 }

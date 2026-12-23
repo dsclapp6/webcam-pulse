@@ -17,6 +17,7 @@
   <a href="https://github.com/dsclapp6/webcam-pulse">Code</a>
 </div></header>
 <main id="top">
+  <div class="band">
   <div class="wrap intro">
     <h1>Webcam Pulse</h1>
     <p>Reads a person's heart rate from ordinary video, because skin changes color very slightly with every heartbeat.</p>
@@ -38,10 +39,16 @@
         <p class="rate"><b id="rate"></b> <span id="unit">Loading</span></p>
         <p class="note" id="note"></p>
         <canvas class="wave" id="wave" role="img" aria-label="The pulse over the last 8 seconds"></canvas>
-        <p class="key"><span><i></i>Measured skin color</span><span><i class="beat"></i>The heartbeat in it</span></p>
+        <p class="key"><span><i></i><em id="raw-key">Measured skin color</em></span><span><i class="beat"></i><em id="beat-key">The heartbeat in it</em></span></p>
       </div>
     </div>
     <div class="controls" id="controls"></div>
+    <div class="spots" id="spots" hidden>
+      <h2>Where does the pulse show?</h2>
+      <p id="box-said" role="status"></p>
+      <div class="tabs"><button type="button" data-box="" aria-pressed="true">Whole face</button><button type="button" data-box="forehead" data-at="9 7 14 10" aria-pressed="false">Forehead</button><button type="button" data-box="cheek" data-at="5 15 8 18" aria-pressed="false">Cheek</button><button type="button" data-box="hair" data-at="0 0 3 4" aria-pressed="false">Hair</button><button type="button" data-box="background" data-at="20 3 23 6" aria-pressed="false">Background</button></div>
+      <button class="btn" type="button" id="heat" aria-pressed="false">Map the whole picture</button>
+    </div>
     <p class="about">His heart speeds up during the clip, from 85 to 90 beats a minute. The outlined skin is what gets measured. This is a stock clip and nobody took this man's pulse, so <a href="#results">the check against a real sensor</a> uses other videos. The results were computed in advance by this project's own code.</p>
 
     <div class="own">
@@ -62,14 +69,15 @@
       </div>
     </div>
   </section>
+  </div>
 
   <section id="built" class="wrap">
     <h2>How it's built</h2>
     <ol class="steps">
-      <li><img src="/clips/step1.jpg" alt="The man's face, turned upright, with small dots on the points being followed." width="640" height="400"><h3>Hold the face still</h3><p>A small neural network finds the eyes, nose and mouth. The code then follows the texture of the skin, so each spot on the face stays in the same place.</p></li>
-      <li><img src="/clips/step2.jpg" alt="The same face with squares over the forehead, cheeks and chin, but none on the eyes or mouth." width="640" height="400"><h3>Choose the skin</h3><p>The face is cut into small squares. Only squares of bare skin are kept, and the average color of each one is measured in every frame.</p></li>
-      <li><img src="/clips/step3.svg" alt="Three lines: the green and red of the skin over time, which drift together, and the difference between them, which beats." width="640" height="400"><h3>Take the light away</h3><p>A change of light moves red and green together. Blood mostly changes green. What is left after subtracting the shared part is the pulse.</p></li>
-      <li><img src="/clips/step4.svg" alt="A line showing how much of the skin beats together at each heart rate, with one tall peak." width="640" height="400"><h3>Find the beat the skin shares</h3><p>Noise differs from square to square, but a heartbeat reaches all of them. The rate where most of the skin moves in step is the heart rate. If less than 15% of it is in step, no number is shown. From 30%, the signal is called strong.</p></li>
+      <li><img src="/clips/step1.jpg" alt="The man's face, turned upright, with small dots on the points being followed." width="640" height="400"><div><h3>Hold the face still</h3><p>A small neural network finds the eyes, nose and mouth. The code then follows the texture of the skin, so each spot on the face stays in the same place.</p></div></li>
+      <li><img src="/clips/step2.jpg" alt="The same face with squares over the forehead, cheeks and chin, but none on the eyes or mouth." width="640" height="400"><div><h3>Choose the skin</h3><p>The face is cut into small squares. Only squares of bare skin are kept, and the average color of each one is measured in every frame.</p></div></li>
+      <li><img src="/clips/step3.svg" alt="Three lines: the green and red of the skin over time, which drift together, and the difference between them, which beats." width="640" height="400"><div><h3>Take the light away</h3><p>A change of light moves red and green together. Blood mostly changes green. What is left after subtracting the shared part is the pulse.</p></div></li>
+      <li><img src="/clips/step4.svg" alt="A line showing how much of the skin beats together at each heart rate, with one tall peak." width="640" height="400"><div><h3>Find the beat the skin shares</h3><p>Noise differs from square to square, but a heartbeat reaches all of them. The rate where most of the skin moves in step is the heart rate. If less than 15% of it is in step, no number is shown. From 30%, the signal is called strong.</p></div></li>
     </ol>
     <p>The tracking, the measuring and the magnifying are this project's own code, written in Python with NumPy and OpenCV. The face finder is a ready-made model, Google's BlazeFace. The camera version runs in your browser in plain JavaScript and uses a simpler published method called POS, which can keep up live.</p>
   </section>
@@ -109,6 +117,8 @@
   </section>
 </main>
 <footer><div class="wrap">
+  <h2>More projects</h2>
+  <div class="more"><a href="https://tennissim.darioushclapp.com"><img src="more/tennis.webp" alt="" width="560" height="315" loading="lazy"><span>Tennis Line Calls<small>Close bounces replayed in 3D</small></span></a><a href="https://splat.darioushclapp.com"><img src="more/splat.webp" alt="" width="560" height="315" loading="lazy"><span>Video to 3D<small>A clip becomes a place to move through</small></span></a><a href="https://soccermap.darioushclapp.com"><img src="more/soccer.webp" alt="" width="560" height="315" loading="lazy"><span>Soccer Map<small>Match footage seen from above</small></span></a><a href="https://crowd.darioushclapp.com"><img src="more/crowd.webp" alt="" width="560" height="315" loading="lazy"><span>Crowd Monitoring<small>One person across six cameras</small></span></a><a href="https://eyecursor.darioushclapp.com"><img src="more/eye.webp" alt="" width="560" height="315" loading="lazy"><span>Eye Cursor<small>Choosing buttons by looking at them</small></span></a></div>
   <nav><a href="https://darioushclapp.com">darioushclapp.com</a><a href="https://github.com/dsclapp6/webcam-pulse">Code on GitHub</a><a href="/licenses.txt">Licenses</a></nav>
   <p>Footage: Mixkit, under the Mixkit Stock Video Free License. Test videos: MCD-rPPG by Egorov and others, CC BY 4.0; none of them are shown here.</p>
 </div></footer>

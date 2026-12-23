@@ -164,6 +164,10 @@ The same person didn't believe the number, since nobody had measured this man's 
 - **Timing matters as much as color.** If the clock is off by 10%, so is the heart rate.
 - **Choose settings on one group, score on another.** Settings were picked on 20 people. The accuracy in the README comes from 40 different ones.
 
+## Where does the pulse show?
+
+The page showed one outline and one number. Now you can drag a box anywhere on the picture and read that patch alone. The signals of 720 small squares are saved beforehand and the page averages the ones in the box. It works best as a test of the method itself: a cheek gives the pulse, and a patch of background gives a random rhythm.
+
 ## What's next
 
 Skin tone is the biggest gap. The signal is fainter on darker skin, and the dataset used here can't show by how much. A test on people with many skin tones comes before any claim that it works for everyone.

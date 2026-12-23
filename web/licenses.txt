@@ -9,8 +9,8 @@ Changed: cropped to the face, and in the lower half of the video file the color 
 face.bin: the weights of the BlazeFace short-range model by Google, Apache License 2.0.
 Changed: converted from TensorFlow Lite to plain 16-bit numbers. The text of the license is below.
 
-font.woff2: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk),
-SIL Open Font License 1.1. Changed: reduced to the characters these sites use. The text of the license is at the end.
+font.woff2: Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans),
+SIL Open Font License 1.1. The Latin part, as Google Fonts serves it. The text of the license is at the end.
 
 
 
@@ -218,7 +218,7 @@ SIL Open Font License 1.1. Changed: reduced to the characters these sites use. T
 
 
 
-Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)
+Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
