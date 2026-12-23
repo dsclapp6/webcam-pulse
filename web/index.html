@@ -22,25 +22,27 @@
     <p>Reads a person's heart rate from ordinary video, because skin changes color very slightly with every heartbeat.</p>
   </div>
   <section id="demo" class="wrap" aria-label="Demo">
-    <div class="choose">
-      <div class="tabs" id="view" role="group" aria-label="Picture"><button type="button" data-view="plain" aria-pressed="false">As filmed</button><button type="button" data-view="strong" aria-pressed="true">Color change magnified</button></div>
-    </div>
     <div class="pair" id="pair">
-      <div class="stage" id="stage">
-        <div class="face strong" id="face"><video id="video" tabindex="-1" aria-label="A person's face"></video></div>
-        <canvas class="over" id="over"></canvas>
-        <p class="tag" id="tag"></p>
-        <p class="wait" id="wait">Loading the clip</p>
+      <div>
+        <div class="stage" id="stage">
+          <video id="video" tabindex="-1" aria-label="The same man twice: as filmed, and with the color change of his skin magnified 200 times"></video>
+          <canvas class="over" id="over"></canvas>
+          <p class="tag">As filmed</p>
+          <p class="tag second">Magnified 200 times</p>
+          <p class="wait" id="wait">Loading the clip</p>
+        </div>
+        <canvas class="strip" id="strip" role="img" aria-label="The magnified skin color through the whole clip: a red band and a pale band for each beat"></canvas>
+        <p class="note stripe">The magnified skin color through the whole clip. Each red band is a heartbeat.</p>
       </div>
       <div class="reading">
-        <p class="rate"><b id="rate">–</b> <span>beats a minute</span></p>
+        <p class="rate"><b id="rate"></b> <span id="unit">Loading</span></p>
         <p class="note" id="note"></p>
-        <canvas class="wave" id="wave" role="img" aria-label="The pulse, drawn as the clip plays"></canvas>
+        <canvas class="wave" id="wave" role="img" aria-label="The pulse over the last 8 seconds"></canvas>
         <p class="key"><span><i></i>Measured skin color</span><span><i class="beat"></i>The heartbeat in it</span></p>
       </div>
     </div>
     <div class="controls" id="controls"></div>
-    <p class="about">The outlined skin is what gets measured. This is a stock clip and nobody took this man's pulse, so there is no true rate to compare with. The results were computed in advance by this project's own code.</p>
+    <p class="about">His heart speeds up during the clip, from 85 to 90 beats a minute. The outlined skin is what gets measured. This is a stock clip and nobody took this man's pulse, so <a href="#results">the check against a real sensor</a> uses other videos. The results were computed in advance by this project's own code.</p>
 
     <div class="own">
       <button class="btn" type="button" id="open">Measure yours with your camera</button>
@@ -67,7 +69,7 @@
       <li><img src="/clips/step1.jpg" alt="The man's face, turned upright, with small dots on the points being followed." width="640" height="400"><h3>Hold the face still</h3><p>A small neural network finds the eyes, nose and mouth. The code then follows the texture of the skin, so each spot on the face stays in the same place.</p></li>
       <li><img src="/clips/step2.jpg" alt="The same face with squares over the forehead, cheeks and chin, but none on the eyes or mouth." width="640" height="400"><h3>Choose the skin</h3><p>The face is cut into small squares. Only squares of bare skin are kept, and the average color of each one is measured in every frame.</p></li>
       <li><img src="/clips/step3.svg" alt="Three lines: the green and red of the skin over time, which drift together, and the difference between them, which beats." width="640" height="400"><h3>Take the light away</h3><p>A change of light moves red and green together. Blood mostly changes green. What is left after subtracting the shared part is the pulse.</p></li>
-      <li><img src="/clips/step4.svg" alt="A line showing how much of the skin beats together at each heart rate, with one tall peak." width="640" height="400"><h3>Find the beat the skin shares</h3><p>Noise differs from square to square, but a heartbeat reaches all of them. The rate where most of the skin moves in step is the heart rate.</p></li>
+      <li><img src="/clips/step4.svg" alt="A line showing how much of the skin beats together at each heart rate, with one tall peak." width="640" height="400"><h3>Find the beat the skin shares</h3><p>Noise differs from square to square, but a heartbeat reaches all of them. The rate where most of the skin moves in step is the heart rate. If less than 15% of it is in step, no number is shown. From 30%, the signal is called strong.</p></li>
     </ol>
     <p>The tracking, the measuring and the magnifying are this project's own code, written in Python with NumPy and OpenCV. The face finder is a ready-made model, Google's BlazeFace. The camera version runs in your browser in plain JavaScript and uses a simpler published method called POS, which can keep up live.</p>
   </section>
@@ -86,11 +88,20 @@
     <p>Tested on public webcam videos of 40 people wearing a finger pulse sensor, which gives the true rate. Both versions show a dash when they aren't sure, so read the two columns together.</p>
     <div class="scroll"><table>
       <tr><th>Test</th><th>How often it gives a number</th><th>How close the number is</th></tr>
-      <tr><td>Camera version, 80 videos</td><td>32% of the time. Otherwise it shows a dash and says why.</td><td>98% are within 5 beats a minute. The average error is 0.7.</td></tr>
+      <tr><td>Camera version, 80 videos</td><td>30% of the time. Otherwise it shows a dash and says why.</td><td>99% are within 5 beats a minute. The average error is 0.5.</td></tr>
       <tr><td>Demo version, 52 videos</td><td>60% of the time. It lost the face in 6 of the videos.</td><td>97% are within 5 beats a minute. The average error is 1.3.</td></tr>
     </table></div>
+    <div class="sensor">
+      <h3>Checked against a finger sensor</h3>
+      <p>Each chart follows the camera version through a minute of video. Where there are no dots, it showed a dash. In 64 of the 80 videos it gave at least one number that could be checked. Ranked by average error, these are the middle one and the worst one.</p>
+      <div class="charts">
+        <figure><img src="/clips/sensor-middle.svg" alt="Middle video: the sensor falls from 70 to 61. The camera version's few numbers, near the start and the end, stay within a beat of it." width="560" height="340"><figcaption><b>The middle video.</b> It showed a number about a quarter of the time. Those that could be checked were within 1 beat of the sensor.</figcaption></figure>
+        <figure><img src="/clips/sensor-worst.svg" alt="Worst video: the sensor stays near 100. The camera version's only number is 83, when the sensor read 97." width="560" height="340"><figcaption><b>The worst video.</b> It showed one number, and that one was wrong: 83 when the sensor read 97.</figcaption></figure>
+      </div>
+      <p class="credit">Sensor data: <a href="https://huggingface.co/datasets/kyegorov/mcd_rppg">MCD-rPPG</a> by Egorov and others, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The rates were worked out from its recordings by this project.</p>
+    </div>
     <ul class="plain">
-      <li>It works best on a still face in bright, steady light. Movement and dim light are the usual reasons for getting no number.</li>
+      <li>It works best on a still face in bright, steady light. Talking or moving is enough to stop it from giving a number.</li>
       <li>Fast hearts are harder. Between 100 and 119 beats a minute the camera version showed a number only 3% of the time.</li>
       <li>It has not been tested across skin tones. The color change is fainter on darker skin, so expect fewer readings there.</li>
       <li>This is a learning project and not a medical device.</li>

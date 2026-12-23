@@ -3,7 +3,7 @@
   python demo/make.py path/to/folder [name ...]     the folder holds the source clips listed in CLIPS
   python demo/make.py --selftest                    check the reading on made-up skin
 
-Writes web/clips/NAME.mp4 (the plain picture above the magnified one, so they can't drift apart), NAME.json and
+Writes web/clips/NAME.mp4 (the plain picture beside the magnified one, so they can't drift apart), NAME.json and
 the page's step pictures. This is slower and steadier than pulse.py, because a finished clip can be read as a whole. How the clips
 were chosen is in the README. Needs ffmpeg with libx264.
 """
@@ -216,17 +216,19 @@ def make(name, path, start, end, times, out):
     beats = band(waves, rate, 30)
     field = spread(beats, skin)
 
-    box = ffmpeg = None
+    box, ffmpeg, colors = None, None, []
     for n, (frame, m) in enumerate(zip(load(path, start, end)[1], matrices)):  # read again: all the frames at once need gigabytes
         if box is None:
             box = crop_box(matrices, frame.shape)
             ffmpeg = subprocess.Popen(
-                ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{SIZE}x{2 * SIZE}",
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{2 * SIZE}x{SIZE}",
                  "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-g", "10", "-pix_fmt", "yuv420p",
                  "-an", "-movflags", "+faststart", str(out / f"{name}.mp4")], stdin=subprocess.PIPE)
         plain = shown(frame, box)
-        strong = shown(magnify(frame, field[min(round(n / fps * FS), len(field) - 1)], m, times), box)
-        ffmpeg.stdin.write(np.vstack([plain, strong]).tobytes())
+        strong_full = magnify(frame, field[min(round(n / fps * FS), len(field) - 1)], m, times)
+        strong = shown(strong_full, box)
+        ffmpeg.stdin.write(np.hstack([plain, strong]).tobytes())
+        colors.append(blocks(cv2.warpAffine(strong_full, m, (W, H), flags=cv2.INTER_AREA))[skin].mean(0)[::-1])
         if n == len(matrices) // 2 and name == STEPS:
             pictures(frame, m, skin, spots, blocks(faces)[:, skin], waves, power, t, out)
     ffmpeg.stdin.close()
@@ -238,6 +240,7 @@ def make(name, path, start, end, times, out):
     said = [(second, r if share >= STEP else None, round(share, 2)) for second, r, share in readings(t, waves)]
     (out / f"{name}.json").write_text(json.dumps(dict(
         fps=round(fps, 4), times=times, readings=said, raw=np.round(raw / top, 3).tolist(), wave=np.round(wave / top, 3).tolist(),
+        colors=np.round(colors).astype(int).tolist(),  # the skin in the magnified picture, frame by frame
         outline=[np.round(line).astype(int).tolist() for line in outline(skin)],
         moves=[np.round(to_page(m, box), 5).ravel().tolist() for m in matrices]), separators=(",", ":")))
     print(f"{name}: {rate} beats a minute, {together:.0%} of the skin in step, color change {change:.2f}%, readings {said}", flush=True)

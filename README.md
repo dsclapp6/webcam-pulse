@@ -4,7 +4,7 @@ Reads a person's heart rate from ordinary video, because skin changes color very
 
 **See it at [pulse.darioushclapp.com](https://pulse.darioushclapp.com)**, on a real face or on your own through your camera. Your video never leaves your device.
 
-![The website's demo: a man's face with the measured skin outlined and its color change magnified, beside his pulse wave and a heart rate.](docs/demo.jpg)
+![The website's demo: a man's face with the measured skin outlined and the same picture with the color change magnified, above a strip of red and pale bands and beside his pulse wave and heart rate.](docs/demo.jpg)
 
 There are two versions of the same idea:
 
@@ -48,6 +48,7 @@ The window shows your heart rate, the pulse wave, the frame rate and a quality s
 | Make the website's clips again (needs ffmpeg) | `demo/make.py folder` (see [the clips](#the-clips)) |
 | Check the clips' method on made-up skin | `demo/make.py --selftest` |
 | Score the clips' method against a finger sensor | `demo/check.py folder` |
+| Draw the website's two sensor charts | `demo/sensor.py` |
 
 To run the website on your computer, serve the `web` folder: `python3 -m http.server -d web`, then open `localhost:8000`.
 
@@ -66,7 +67,9 @@ Tested on 40 people from [MCD-rPPG](https://huggingface.co/datasets/kyegorov/mcd
 
 It gave at least one number in 72 of the 80 videos and for all 40 people. The middle reading of a video was within 5 bpm in 64 of the 70 videos that could be scored, so a whole video can still be wrong. The first number came after 15 seconds in a typical video.
 
-The website is a little stricter: three readings in a row must agree before it shows one. On the same videos it shows a number 32% of the time, with an average error of 0.7 bpm and 98% within 5 bpm. That rule was added after these videos had been seen, so expect slightly less on new people.
+The website is stricter. The face must have kept still for the whole 15 seconds, and three readings in a row must agree. On the same videos it shows a number 30% of the time, with an average error of 0.5 bpm and 99% within 5 bpm. The three-in-a-row rule was added after these videos had been seen, so expect slightly less on new people. The movement limit was chosen on other videos.
+
+The website charts two of these videos against the sensor. [`demo/sensor.py`](demo/sensor.py) picks them: all 64 videos with a number to check are ranked by average error, and it draws the middle one and the worst one.
 
 The average error counts every reading equally, so videos that were easy to read weigh more. Counting each of those 70 videos equally, it is 1.7 bpm.
 
@@ -94,7 +97,7 @@ These videos were scored twice. The first version gave a number for 91% of readi
 | 100 to 119 bpm | 5% |
 
 - **Fast hearts are barely tested.** The true rates behind those numbers ran from 57 to 110 bpm. Above that there are only simulated pulses.
-- **The camera version can still be fooled.** In one test it was shown this website's own clip and briefly read 51, where the slower method reads 85 to 90.
+- **The camera version can still be fooled.** A video that repeats every few seconds gives a number that belongs to the loop. A real camera doesn't repeat. Of 71 other clips without a sensor, one still got numbers that can't both be right: 57, then 46 four seconds later.
 - **Simulated pulses:** all 280, from 50 to 180 bpm with pauses, frame rate changes and flickering light, read within 1 bpm. Of 100 simulated signals with no pulse, 3 got a number.
 - **Same answer in both versions:** on 84 test signals, 100 patches and 3 pictures, the website and `pulse.py` agree.
 - **Not tested:** skin tone. The signal is fainter on darker skin, so expect fewer readings there, and possibly worse ones.

@@ -130,7 +130,32 @@ A screen that flashes red at 72 beats a minute lights the face at 72 beats a min
 
 With a pretend camera showing a face that swayed 48 times a minute, the page announced a pulse of 48. In the dark it gave 65 and then 44. It already knew that the face was moving or that the light was too low, but only said so when there was no number. Now a known problem rules the number out, and three readings in a row have to agree. On the test videos, that second rule raised the share of numbers within 5 beats from 97% to 98%, and lowered how often there is a number from 41% to 32%. It was chosen after seeing those test videos, so on new people the gain may be a little smaller.
 
-It can still be wrong. In one test, the pretend camera played this site's own outdoor clip and the live method briefly read 51, where the slower method reads 85 to 90.
+### The face that always read 51
+
+Two different tests with a pretend camera gave a pulse of 51. One of them used 105 pictures of a talking face, played over and over. At 30 pictures a second that repeats 17.1 times a minute, and three times 17.1 is 51.4. Changing the length of the loop settled it:
+
+| Pictures in the loop | Repeats a minute | Number shown |
+|---|---|---|
+| 105 | 17.1 | 51 to 52, three times the loop |
+| 100 | 18.0 | 54, three times the loop |
+| 95 | 18.9 | 57, three times the loop |
+| 90 | 20.0 | 60, three times the loop |
+| 84 | 21.4 | 43, twice the loop |
+| 75 | 24.0 | 48, twice the loop |
+
+The number belonged to the loop and not to the face. A real camera never repeats itself like this, so nothing was changed for it, and a loop still fools the page.
+
+The next question was whether video that doesn't repeat could do the same. The first minute of ten recordings of people talking, and 61 shorter stock clips, were run through the camera's method. Most gave a dash. Twelve gave a number at some point, and several of those couldn't be true: a woman putting on lipstick read 58 and then 82, and two people talking read about 47 for a few seconds. There was no sensor on any of them, so the others can't be judged.
+
+They had movement in common. The page checked whether the face was moving at that moment, but every number is built from the last 15 seconds. It now adds up the movement over all 15 seconds. The limit came from the 20 people used for tuning and from these clips: people sitting still moved about 0.05 eye distances a second, people talking about 0.3, and the limit is 0.15.
+
+With it, all ten recordings of people talking give a dash, and one stock clip out of 61 still gets numbers that disagree with each other. On the 80 test videos, numbers within 5 beats went from 98% to 99% and the average error from 0.7 to 0.5, while a number appears 30% of the time where it was 32%. Someone who talks while being measured now gets no number and is told why.
+
+### Nobody could see the flush
+
+The first version of the demo had a switch between the face as filmed and the face magnified. A stranger tried both and saw no difference, because the flush comes and goes and memory is a poor way to compare. The two pictures now play side by side. They are stored in one video file, so they can't drift apart. A strip underneath shows the average color of the magnified skin in every frame, so the beats can be seen as bands even when the clip is paused.
+
+The same person didn't believe the number, since nobody had measured this man's pulse. The results now include two test videos drawn against a finger sensor. They are picked by rank, the middle error and the worst, so that they can't be the flattering ones.
 
 ## What it taught
 

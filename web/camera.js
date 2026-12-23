@@ -1,5 +1,5 @@
 // Reads the visitor's own pulse from their camera. Nothing leaves the page.
-import { Reader, RATE, START, pos, resample, patches, patchColor } from "./pulse.js";
+import { Reader, RATE, START, WINDOW, pos, resample, patches, patchColor } from "./pulse.js";
 import { fit, line, say, BEAT, RAW } from "./draw.js";
 
 const $ = (id) => document.getElementById(id), canvas = () => document.createElement("canvas");
@@ -10,8 +10,9 @@ small.width = small.height = 128;
 
 let run = 0;                 // goes up whenever the camera starts or stops, so old callbacks know to end
 let on = false, stream = null, wakeLock = null;
-let reader, reading, nextRead, recent, shown, last, face, crop;
+let reader, reading, nextRead, recent, shown, last, face, crop, path;
 const HOLD = 3;              // readings in a row that must agree before a number is shown
+const STILL = 0.15;        // most movement allowed behind a reading, in eye distances a second. See BUILD_LOG.md
 
 export const toggle = () => (on ? stop() : start());
 
@@ -32,6 +33,7 @@ async function start() {
   reading = { state: "starting" };
   recent = [];               // the newest readings, null where there was none
   shown = [];
+  path = [];
   nextRead = 0;
   last = face = crop = null;
   fit(chart);
@@ -89,6 +91,9 @@ export function stop(problem) {
 
 const isGood = () => recent.length === HOLD && !recent.includes(null) && Math.max(...recent) - Math.min(...recent) <= 3;
 
+/** How far the face moved over the seconds behind a reading, in eye distances a second. */
+const movement = () => path.reduce((sum, step) => sum + step.far, 0) / Math.max(5, path.length ? path.at(-1).t - path[0].t : 0);
+
 /** The likeliest reason there is no number yet, or none. */
 function problem() {
   const samples = reader.samples.slice(-30);
@@ -98,6 +103,7 @@ function problem() {
   if (bright > 248) return "Your face is too bright to read. Move out of the direct light.";
   if (face.size < 28) return "Move closer to the camera.";
   if (face.moved > 0.5) return "You're moving. Hold still for a few seconds.";
+  if (movement() > STILL) return "There was too much movement. Keep still for about 15 seconds.";
   if (reading.state === "slow") return "The camera is too slow, which usually means dim light. Turn on a light.";
   if (reading.state === "wall") return "The light behind you is flickering at the same rhythm. Try daylight.";
 }
@@ -106,7 +112,7 @@ function report(t) {
   const trouble = problem(), left = Math.ceil(START + HOLD - 1 - reader.seconds);
   if (isGood()) {
     last = { rate: reading.rate, t };
-    return show(reading.rate, "In tests, 98 of 100 numbers like this were within 5 beats a minute of a finger sensor.");
+    return show(reading.rate, `Signal: ${reading.state}`);
   }
   if (face && left > 0) return show(null, trouble ?? "Hold still and keep facing the camera.", { tag: `First reading in ${left} s` });
   if (face && last && t - last.t < 5) return show(last.rate, `This is the last clear reading. ${trouble ?? "Hold still."}`);
@@ -197,6 +203,7 @@ function found({ score, points }) {
   if (score <= 0.5) {
     if (face && asked.t - face.seen > 1) { // face gone: those patches are wall now. A late answer alone doesn't count
       face = null;
+      path = [];
       reader = new Reader();
       reading = { state: "starting" };
       recent = [];
@@ -208,7 +215,10 @@ function found({ score, points }) {
   const keep = face ? 0.9 ** Math.min(30, (t - face.seen) * 30) : 0;
   const next = fresh.map((p, i) => p.map((v, c) => (face ? keep * face.points[i][c] + (1 - keep) * v : v)));
   const size = Math.hypot(next[1][0] - next[0][0], next[1][1] - next[0][1]);
-  const speed = face ? Math.hypot(next[2][0] - face.points[2][0], next[2][1] - face.points[2][1]) / size / Math.max(0.03, t - face.seen) : 0;
+  const far = face ? Math.hypot(next[2][0] - face.points[2][0], next[2][1] - face.points[2][1]) / size : 0;
+  const speed = face ? far / Math.max(0.03, t - face.seen) : 0;
+  path.push({ t, far });
+  while (t - path[0].t > WINDOW) path.shift();
   face = { points: next, size, seen: t, moved: face ? 0.95 * face.moved + 0.05 * speed : 0 };
 }
 

@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 import pulse
 
 URL = "https://huggingface.co/datasets/kyegorov/mcd_rppg/resolve/main/"
+STILL = .15  # as in web/camera.js: movement behind a reading, in eye distances a second
 SSL = ssl.create_default_context(cafile=certifi.where())  # python.org's Mac build comes without certificates
 
 
@@ -83,15 +84,17 @@ def clip(job):
     times = [seconds(line.split("  ")[1]) for line in open(folder / f"meta/{person}_FullHDwebcam_{step}.txt") if line.strip()]
     ppg = np.array([(seconds(b), float(a)) for a, b in (line.split("   ") for line in open(folder / f"ppg/{person}_{step}.PW") if line.strip())])
     cap = cv2.VideoCapture(str(folder / f"video/{person}_FullHDwebcam_{step}.avi"))
-    face, reader, rows, next_read = pulse.Face(), pulse.Reader(), [], 0.0
+    face, reader, rows, next_read, path, last = pulse.Face(), pulse.Reader(), [], 0.0, [], None
     for t in times[:1740]:
         ok, frame = cap.read()
         if not ok:
             break
         points = face.update(t, frame)
         if points is None:
-            reader = pulse.Reader()
+            reader, path, last = pulse.Reader(), [], None
             continue
+        path.append((t, 0 if last is None else np.hypot(*(points[2] - last)) / np.hypot(*(points[1] - points[0]))))
+        path, last = [p for p in path if t - p[0] <= pulse.WINDOW_S], points[2].copy()
         skin, walls = pulse.sample(frame, points)
         if skin is not None:
             reader.add(t, skin, walls)
@@ -100,7 +103,7 @@ def clip(job):
             next_read = t + 1
             if state != "starting":
                 true = sensor_rate(ppg[:, 0], ppg[:, 1], reader.times[0], t)
-                rows.append([round(t - times[0], 1), state, int(rate), round(float(quality), 3), true])
+                rows.append([round(t - times[0], 1), state, int(rate), round(float(quality), 3), true, round(sum(p[1] for p in path) / max(5, t - path[0][0]), 3)])
     print(person, step, len(rows), flush=True)
     return rows
 
@@ -125,9 +128,9 @@ if __name__ == "__main__":
     score([r for r in rows if r[1] in ("fair", "strong")], "shown")
     for state in ("fair", "strong", "weak", "wall"):
         score([r for r in rows if r[1] == state], state)
-    # The website also waits until three readings in a row agree within 3 beats.
+    # The website also needs a still face, and three readings in a row that agree within 3 beats.
     held = [r for c in clips for a, b, r in zip(c, c[1:], c[2:])
-            if r[4] and all(x[1] in ("fair", "strong") for x in (a, b, r)) and max(a[2], b[2], r[2]) - min(a[2], b[2], r[2]) <= 3]
+            if r[4] and all(x[1] in ("fair", "strong") and x[5] <= STILL for x in (a, b, r)) and max(a[2], b[2], r[2]) - min(a[2], b[2], r[2]) <= 3]
     score(held, f"held for three ({len(held) / len(rows):.0%})")
     shown = [any(r[1] in ("fair", "strong") for r in c) for c in clips]
     print(f"clips with a reading: {sum(shown)} of {len(clips)}")

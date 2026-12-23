@@ -10,10 +10,10 @@ export function fit(ctx) {
   return [w, h];
 }
 
-/** Draws samples 0 to `end`. The whole list would fill `width`; a value of 1 is `tall` pixels above the middle. */
-export function line(ctx, samples, end, { width, middle, tall }, color, thick) {
+/** Draws samples `from` to `end`. `many` samples fill `width`; a value of 1 is `tall` pixels above the middle. */
+export function line(ctx, samples, end, { width, middle, tall, from = 0, many = samples.length - 1 }, color, thick) {
   ctx.beginPath();
-  for (let i = 0; i <= end; i++) ctx.lineTo((i / (samples.length - 1)) * width, middle - Math.max(-1.25, Math.min(1.25, samples[i])) * tall);
+  for (let i = Math.ceil(from); i <= end; i++) ctx.lineTo(((i - from) / many) * width, middle - Math.max(-1.25, Math.min(1.25, samples[i])) * tall);
   ctx.strokeStyle = color;
   ctx.lineWidth = thick;
   ctx.lineJoin = "round";
