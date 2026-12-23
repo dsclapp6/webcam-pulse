@@ -1,5 +1,7 @@
 # Webcam Pulse
 
+**Deprecated (December 2026).** I have stopped working on this. The website still shows the last version.
+
 Reads a person's heart rate from ordinary video, because skin changes color very slightly with every heartbeat.
 
 **See it at [pulse.darioushclapp.com](https://pulse.darioushclapp.com)**, on a real face or on your own through your camera. Your video never leaves your device.
